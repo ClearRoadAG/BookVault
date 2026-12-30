@@ -54,16 +54,63 @@ internal sealed partial class LocalDatabase
             """,r=>Parse<Entry>(r.GetString(0)),id,(int)Account,(int)Close,c.Number,doc,party,draft || c.Action==Tax?(int)Tax:-1,draft?(int)Bank:-1);
     }
 
-    static Dictionary<string,decimal> TotalsFor(IEnumerable<Entry> events)=>events
-        .Where(x=>x.Input.Action is not (Invoice or Bill)).SelectMany(x=>x.Legs)
-        .GroupBy(l=>l.Account).ToDictionary(g=>g.Key,g=>g.Sum(l=>l.Signed));
+    static Dictionary<string,decimal> TotalsFor(IEnumerable<Entry> events)
+    {
+        var net=new Dictionary<string,decimal>();
+        foreach(var e in events)
+            if(e.Input.Action is not (Invoice or Bill))
+                foreach(var leg in e.Legs)
+                    net[leg.Account]=net.GetValueOrDefault(leg.Account)+leg.Signed;
+        return net;
+    }
+
+    // Keep numeric tokens inside JSON. SQLite REAL and SUM cannot preserve decimal precision.
+    static Dictionary<string,decimal> Replay(Query q,Guid id)
+    {
+        var net=new Dictionary<string,decimal>();
+        int revision=0;
+        q.Scan("""
+            SELECT Revision,json_extract(Payload,'$.Input.Action'),Payload -> '$.Legs'
+            FROM Books WHERE Company=$0 ORDER BY Revision
+            """, r=>{
+            if(r.GetInt64(0)!=++revision || r.IsDBNull(1) || r.IsDBNull(2))
+                throw new StorageException("Incomplete journal history.");
+            if((Work)r.GetInt32(1) is Invoice or Bill) return;
+            decimal sum=0;
+            foreach(var leg in Parse<Leg[]>(r.GetString(2)) ?? throw new StorageException("Missing journal legs."))
+            {
+                sum+=leg.Signed;
+                net[leg.Account]=net.GetValueOrDefault(leg.Account)+leg.Signed;
+            }
+            if(sum!=0) throw new StorageException("Unbalanced journal. Preserve the original.");
+        },id);
+        return net;
+    }
+
+    static void ValidateProjections(Microsoft.Data.Sqlite.SqliteConnection db)
+    {
+        using var tx=db.BeginTransaction(deferred:true);
+        var q=new Query(tx);
+        if(q.One("""
+            SELECT 1 FROM (SELECT Company FROM Totals UNION SELECT Company FROM Projected) p
+            LEFT JOIN Companies c ON c.Id=p.Company WHERE c.Id IS NULL LIMIT 1
+            """)!=null) throw new StorageException("Unknown projection owner.");
+        foreach(var id in q.Read("SELECT Id FROM Companies",r=>r.GetGuid(0)))
+        {
+            var issues=new List<string>();
+            CompareProjection(q,id,Head(q,id),Replay(q,id),issues);
+            if(issues.Count!=0)
+                throw new StorageException("Projection mismatch. Rebuild totals on a working copy and verify before restoring.");
+        }
+    }
+
     static readonly CultureInfo Invariant=CultureInfo.InvariantCulture;
 
     static void Project(Query q,Guid id,int revision,Entry? added)
     {
         bool reset=added==null || Convert.ToInt64(q.One("SELECT Revision FROM Projected WHERE Company=$0",id))!=revision;
         if(reset) q.Write("DELETE FROM Totals WHERE Company=$0",id);
-        foreach(var (key,delta) in TotalsFor(reset?History(q,id):[added!]))
+        foreach(var (key,delta) in (reset?Replay(q,id):TotalsFor([added!])))
         {
             var amount=decimal.Parse(q.One("SELECT Amount FROM Totals WHERE Company=$0 AND Account=$1",id,key) as string??"0",Invariant);
             q.Write("INSERT OR REPLACE INTO Totals VALUES($0,$1,$2)",id,key,(amount+delta).ToString(Invariant));

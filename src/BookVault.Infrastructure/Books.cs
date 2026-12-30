@@ -128,12 +128,13 @@ internal sealed partial class LocalDatabase : IBooks
             {
                 Active(c.Account,"Asset");
                 Require(h.Any(e=>e.Input.Action==Bank && e.Input.Account==c.Account) && c.Rows is {Length:>0},"Register bank and supply rows.");
-                var prior=h.LastOrDefault(e=>e.Input.Action==ImportBank && e.Input.Account==c.Account)?.Input;
+                var active=Clearing.ActiveStatements(h);
+                var prior=active.LastOrDefault(e=> e.Input.Account==c.Account)?.Input;
                 Require(prior!=null || c.Limit==0,"Start at zero. Include the opening as a line and match its opening journal.");
                 Require(prior==null || prior.Date<c.Date && prior.Amount==c.Limit &&
                     h.Any(e=>e.Input.Action==CompleteBank && e.Input.Reference==prior.Number),
                     "Complete previous statement and carry forward closing balance.");
-                var seen=h.Where(e=>e.Input.Action==ImportBank && e.Input.Account==c.Account)
+                var seen=active.Where(e=> e.Input.Account==c.Account)
                     .SelectMany(e=>e.Input.Rows!).Select(r=>r.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 foreach(var row in c.Rows!)
                 {
@@ -143,12 +144,26 @@ internal sealed partial class LocalDatabase : IBooks
                 Require(Exact(c.Limit)+c.Rows.Sum(r=>r.Amount)==Exact(c.Amount),"Opening plus movement must equal closing.");
                 break;
             }
+            case VoidStatement:
+            {
+                ValidateName(c.Name);
+                var active=Clearing.ActiveStatements(h);
+                var target=active.SingleOrDefault(e=>e.Input.Number==c.Reference)?.Input
+                    ?? throw new ArgumentException("Unknown or voided statement.");
+                Require(target.Date>closed && active.Last(e=>e.Input.Account==target.Account).Input==target,
+                    "Correct only the latest statement in an open period.");
+                Require(!h.Any(e=>e.Input.Account==target.Account && e.Input.Date>c.Date &&
+                    e.Input.Action is ImportBank or MatchBank or UndoMatch or CompleteBank or VoidStatement),
+                    "Correction predates bank activity.");
+                c=c with {Account=target.Account};
+                break;
+            }
             case UndoMatch:
             {
                 var match=h.SingleOrDefault(e=>e.Input.Action==MatchBank && e.Input.Number==c.Reference)?.Input
                     ?? throw new ArgumentException("Unknown match.");
                 ValidateName(c.Name);
-                Require(c.Date>=match.Date && !h.Any(e=>e.Input.Action==CompleteBank && e.Input.Reference==match.Reference ||
+                Require(Clearing.ActiveStatements(h).Any(e=>e.Input.Number==match.Reference) && c.Date>=match.Date && !h.Any(e=>e.Input.Action==CompleteBank && e.Input.Reference==match.Reference ||
                     e.Input.Action==UndoMatch && e.Input.Reference==match.Number),"Match completed or already released.");
                 c=c with {Account=match.Account,Parent=match.Parent,Offset=match.Offset};
                 total=-match.Amount;
@@ -156,9 +171,9 @@ internal sealed partial class LocalDatabase : IBooks
             }
             case MatchBank: case CompleteBank:
             {
-                var statement=h.SingleOrDefault(e=>e.Input.Action==ImportBank && e.Input.Number==c.Reference)?.Input
+                var statement=Clearing.ActiveStatements(h).SingleOrDefault(e=> e.Input.Number==c.Reference)?.Input
                     ?? throw new ArgumentException("Unknown statement.");
-                Require(c.Date>=statement.Date && !h.Any(e=>e.Input.Action==CompleteBank && e.Input.Reference==c.Reference),"Already completed or earlier date.");
+                Require(c.Date>=statement.Date && !h.Any(e=>e.Input.Action==VoidStatement && e.Input.Account==statement.Account && e.Input.Date>c.Date) && !h.Any(e=>e.Input.Action==CompleteBank && e.Input.Reference==c.Reference),"Already completed or earlier date.");
                 c=c with {Account=statement.Account};
                 var open=Clearing.Outstanding(h).Where(r=>r.Code==c.Account).ToArray();
                 var rows=open.Where(r=>r.Document!="" && r.Source==c.Reference);

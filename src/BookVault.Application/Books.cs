@@ -1,6 +1,6 @@
 namespace BookVault.Application;
 
-public enum Work { Account, Customer, Vendor, Tax, Invoice, Bill, Approve, Post, Payment, Credit, Reverse, Opening, Journal, Close, Series, Bank, ImportBank, MatchBank, CompleteBank, UndoMatch }
+public enum Work { Account, Customer, Vendor, Tax, Invoice, Bill, Approve, Post, Payment, Credit, Reverse, Opening, Journal, Close, Series, Bank, ImportBank, MatchBank, CompleteBank, UndoMatch, VoidStatement }
 public record Item(string Description, string Account, decimal Quantity, decimal Price, decimal Discount=0, string Taxes="", bool Inclusive=false);
 public record Address(string Street,string City,string Region,string Postal,string Country);
 public record Contact(string Name,string Email,string Phone,string Preference);

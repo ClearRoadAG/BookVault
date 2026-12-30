@@ -108,7 +108,17 @@ internal sealed partial class LocalDatabase
                 while(reader.Read())
                 {
                     Append(table);
-                    for(int i=0;i<reader.FieldCount;i++) Append(Json(reader.GetValue(i)));
+                    for(int i=0;i<reader.FieldCount;i++)
+                    {
+                        // Length-frame immutable JSON verbatim instead of escaping the whole document again.
+                        if(table=="Books" && reader.GetName(i)=="Payload")
+                        {
+                            var payload=reader.GetString(i);
+                            Append(payload.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                            Append(payload);
+                        }
+                        else Append(Json(reader.GetValue(i)));
+                    }
                 }
             }
         }

@@ -117,6 +117,9 @@ public sealed partial class IdentityTests
         await clerk.InitializeAsync();
         Assert.True(await clerk.Login("clerk",second));
         await Assert.ThrowsAsync<InvalidOperationException>(()=>clerk.Book(other));
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>clerk.Diagnose(other));
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>clerk.Rebuild(other));
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>clerk.Append(id,0,new(VoidStatement,"V",new(2026,1,1),"Denied",Reference:"S")));
         await Assert.ThrowsAsync<InvalidOperationException>(()=>clerk.Book(id));
         var c=new Command(Customer,"C",new(2026,1,1),"One");
         await Assert.ThrowsAsync<InvalidOperationException>(()=>clerk.Book(id,0,c));

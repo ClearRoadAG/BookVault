@@ -55,6 +55,26 @@ public sealed partial class IdentityTests
         Assert.True(await db.Login("owner",secret));
         Assert.Equal(100002,(await db.Book(id)).Report(Statement.TrialBalance,day,day)[^1].Credit);
         Assert.Empty(await db.Diagnose(id));
+        using(var connection=LocalDatabase.Open(FileName))
+        using(var tx=connection.BeginTransaction())
+        {
+            var q=new Query(tx);
+            var raw=new Dictionary<string,decimal>();
+            q.Scan("SELECT Payload FROM Books WHERE Company=$0 ORDER BY Revision",r=>{
+                using var data=JsonDocument.Parse(r.GetString(0));
+                foreach(var leg in data.RootElement.GetProperty("Legs").EnumerateArray())
+                {
+                    var account=leg.GetProperty("Account").GetString()!;
+                    raw[account]=raw.GetValueOrDefault(account)+leg.GetProperty("Signed").GetDecimal();
+                }
+            },id);
+            Assert.Equal(100002m,raw["A"]);
+            Assert.Equal(-100002m,raw["B"]);
+            var stored=q.Read("SELECT Account,Amount FROM Totals WHERE Company=$0",r=>
+                (r.GetString(0),decimal.Parse(r.GetString(1),System.Globalization.CultureInfo.InvariantCulture)),id);
+            Assert.Equal(raw.Count,stored.Length);
+            foreach(var (key,value) in stored) Assert.Equal(raw[key],value);
+        }
         watch.Restart();
         var snapshot=await db.Book(id,read.Revision+1,new(Journal,"Compat",day,"Fee",Account:"A",Offset:"B",Amount:2));
         output.WriteLine($"Compatibility append {watch.Elapsed.TotalMilliseconds:F2} ms");

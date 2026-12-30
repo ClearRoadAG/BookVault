@@ -22,6 +22,13 @@ internal sealed class Query(SqliteTransaction transaction)
         while (reader.Read()) rows.Add(project(reader));
         return rows.ToArray();
     }
+    public void Scan(string sql, Action<SqliteDataReader> visit, params object?[] args)
+    {
+        using var cmd = Command(sql, args);
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read()) visit(reader);
+    }
+
     public object? One(string sql, params object?[] args)
     {
         using var cmd = Command(sql, args);

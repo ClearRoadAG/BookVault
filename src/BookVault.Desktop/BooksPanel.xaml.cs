@@ -157,6 +157,7 @@ public partial class BooksPanel : UserControl
             Add("csv",new TextBox{AcceptsReturn=true,Height=85,Width=280,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},"Paste CSV · id,date,amount");
         }
         if(op is MatchBank or CompleteBank) Box("Reference","Statement number");
+        if(op==VoidStatement) { Box("Reference","Latest statement to void (releases all matches)"); Box("Name","Correction reason"); }
         if(op==UndoMatch) { Box("Reference","Match number"); Box("Name","Reason"); }
         if(op==MatchBank)
         {
