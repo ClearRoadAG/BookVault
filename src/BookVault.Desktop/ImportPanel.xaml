@@ -1,0 +1,54 @@
+<UserControl x:Class="BookVault.Desktop.ImportPanel"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="{DynamicResource Ink}">
+ <UserControl.Resources>
+  <Style TargetType="DataGrid">
+   <Setter Property="Background" Value="{DynamicResource Panel}"/>
+   <Setter Property="RowBackground" Value="{DynamicResource Panel}"/>
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="IsReadOnly" Value="True"/>
+   <Setter Property="MaxColumnWidth" Value="1800"/>
+   <Setter Property="GridLinesVisibility" Value="None"/>
+   <Setter Property="RowHeight" Value="29"/>
+  </Style>
+ </UserControl.Resources>
+ <StackPanel>
+  <Border Style="{DynamicResource Card}">
+   <StackPanel x:Name="Options">
+    <TextBlock Style="{DynamicResource Heading}" Text="Historical records"/>
+    <TextBlock Style="{DynamicResource Body}" Text="Review source values and controls before saving history. No ledger entries will be posted."/>
+    <WrapPanel Margin="0,12">
+     <Button Content="Choose file" Click="Choose"/>
+     <ComboBox x:Name="Profiles" IsEditable="True" Width="145" Margin="8,0" VerticalContentAlignment="Center" AutomationProperties.Name="Profile name"/>
+     <Button Content="Load profile" Click="LoadProfile"/>
+     <Button Content="Save profile" Click="SaveProfile" Margin="8,0"/>
+    </WrapPanel>
+    <TextBlock x:Name="FileLabel" TextWrapping="Wrap"/>
+    <WrapPanel Margin="0,8">
+    <StackPanel Margin="0,0,8,6"><TextBlock Text="Sheet"/><ComboBox IsEditable="True" AutomationProperties.Name="Sheet" Width="125" x:Name="MapSheet" Text=""/></StackPanel>
+<StackPanel Margin="0,0,8,6"><TextBlock Text="Header"/><TextBox AutomationProperties.Name="Header" Width="55" x:Name="MapHeader" Text="1"/></StackPanel>
+<StackPanel Margin="0,0,8,6"><TextBlock Text="Type"/><ComboBox IsEditable="True" AutomationProperties.Name="Type" Width="115" x:Name="MapType" Text=""/></StackPanel>
+<StackPanel Margin="0,0,8,6"><TextBlock Text="Currency"/><TextBox AutomationProperties.Name="Currency" Width="75" x:Name="MapCurrency" Text=""/></StackPanel>
+<StackPanel Margin="0,0,8,6"><TextBlock Text="Date"/><ComboBox IsEditable="True" AutomationProperties.Name="Date" Width="120" x:Name="MapDate" Text="yyyy-MM-dd"/></StackPanel>
+<StackPanel Margin="0,0,8,6"><TextBlock Text="Decimal"/><TextBox AutomationProperties.Name="Decimal" Width="55" x:Name="MapDecimal" Text="."/></StackPanel>
+<StackPanel Margin="0,0,8,6"><TextBlock Text="Encoding"/><TextBox AutomationProperties.Name="Encoding" Width="80" x:Name="MapEncoding" Text="utf-8"/></StackPanel>
+    </WrapPanel>
+    <TextBlock Text="Column mapping · one Source=Target per line. Matching headers map directly." TextWrapping="Wrap"/>
+    <TextBox x:Name="Columns" AcceptsReturn="True" Height="64" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Column mappings"/>
+    <TextBlock Style="{DynamicResource Body}" Text="Targets include Id, Type, Name, Date, Amount, Currency, Account, Reference, Parent, Debit, Credit, Tax, Opening and Closing."/>
+    <Button Content="Validate and preview" Click="Inspect" Margin="0,12,0,0" HorizontalAlignment="Left"/>
+   </StackPanel>
+  </Border>
+  <TextBlock x:Name="Message" TextWrapping="Wrap" Margin="0,12" FontWeight="SemiBold"/>
+  <ProgressBar x:Name="Bar" Height="5"/>
+  <Button x:Name="Stop" Content="Cancel" Click="Cancel" Visibility="Collapsed"/>
+  <DataGrid ItemsSource="{Binding Details}" Height="185" AutomationProperties.Name="Original and normalized rows"/>
+  <TextBlock Text="Reconciliation" FontSize="19" Margin="0,14,0,6"/>
+  <DataGrid ItemsSource="{Binding Checks}" Height="150" AutomationProperties.Name="Control results"/>
+  <CheckBox x:Name="Repeated" Foreground="{DynamicResource Ink}" Margin="0,12" Content="I reviewed all probable duplicates and confirm they are separate events."/>
+  <Button x:Name="Commit" Content="Confirm historical import" IsEnabled="False" Click="Confirm"/>
+  <TextBlock Text="Previous imports" FontSize="19" Margin="0,18,0,6"/>
+  <DataGrid x:Name="History" Height="145" AutomationProperties.Name="Previous imports"/>
+  <Button Content="Inspect selected import" Click="Review"/>
+ </StackPanel>
+</UserControl>

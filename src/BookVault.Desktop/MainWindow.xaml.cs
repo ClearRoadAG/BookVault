@@ -13,6 +13,7 @@ public partial class MainWindow : Window
     private ShellViewModel Shell => (ShellViewModel)DataContext;
     public async Task StartAsync(IDatabase db)
     {
+        imports=db as IImports;
         await Shell.InitializeAsync(db);
         try
         {
@@ -23,6 +24,14 @@ public partial class MainWindow : Window
         }
         catch { Workspace.Visibility = Visibility.Collapsed; Gate.Content = Shell.DatabaseStatus + " · Restart to retry."; }
     }
+    private IImports? imports;
+    private void RefreshImports()
+    {
+        var show=Workspace.Visibility==Visibility.Visible && Shell.Navigation.Current.Title=="Data Import";
+        StandardPage.Visibility=show?Visibility.Collapsed:Visibility.Visible;
+        ImportHost.Content=!show?null:imports!=null && identity.Can("imports.manage")
+            ?new ImportPanel(imports,identity.Company):"Import permission required.";
+    }
     private void Display(bool workspace)
     {
         var s = identity.Session;
@@ -30,6 +39,7 @@ public partial class MainWindow : Window
         Profile.Content = "Account · " + s?.Display;
         Profile.ToolTip = s?.Display;
         Workspace.Visibility = workspace ? Visibility.Visible : Visibility.Collapsed;
+        RefreshImports();
         Gate.Content = workspace ? null : panel;
         Gate.Visibility = workspace ? Visibility.Collapsed : Visibility.Visible;
         if (!workspace && s == null) Shell.Navigation.Current = Shell.Navigation.Pages[0];
@@ -79,6 +89,7 @@ public partial class MainWindow : Window
         PreviewMouseDown += (_, _) => activity = true;
         PreviewMouseWheel += (_, _) => activity = true;
         DataContext = model;
+        model.Navigation.PropertyChanged+=(_,_)=>RefreshImports();
         void ApplyTheme()
         {
             var file = model.Dark ? "Dark.xaml" : "Light.xaml";

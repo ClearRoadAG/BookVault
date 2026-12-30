@@ -14,7 +14,7 @@ internal sealed partial class LocalDatabase : IImports
     public Task Save(Guid company,string name,Mapping mapping)=>Atomic(q=>{
         Authorize(q,company);
         ValidateName(name);
-        Require(Json(mapping).Length<=16384,"Profile size limit.");
+        Input.Require(Json(mapping).Length<=16384,"Profile size limit.");
         q.Write("INSERT INTO Profiles VALUES($0,$1,$2) ON CONFLICT(Company,Name) DO UPDATE SET Mapping=excluded.Mapping",
             company,name,Json(mapping));
         return true;
@@ -38,8 +38,8 @@ internal sealed partial class LocalDatabase : IImports
     static Batch Load(string ext,byte[] bytes,Mapping m,CancellationToken token)
     {
         var reader=Readers.SingleOrDefault(a=>a.Handles(ext))??throw new InvalidDataException("Unsupported file format.");
-        Require(m.Header is >=1 and <=100 && Json(m).Length<=16384 && m.DateFormat.Length<=32,"Check mapping limits.");
-        Require((ext==".xlsx")==bytes.AsSpan().StartsWith("PK"u8),"File signature mismatch.");
+        Input.Require(m.Header is >=1 and <=100 && Json(m).Length<=16384 && m.DateFormat.Length<=32,"Check mapping limits.");
+        Input.Require((ext==".xlsx")==bytes.AsSpan().StartsWith("PK"u8),"File signature mismatch.");
         try { return reader.Parse(bytes,m,token); }
         catch(Exception e) when(e is not (OperationCanceledException or InvalidDataException or OutOfMemoryException)){
             throw new InvalidDataException("Check structure, encoding, worksheet and required fields.");
@@ -49,13 +49,13 @@ internal sealed partial class LocalDatabase : IImports
     {
         var actor=Authorize(q,company);
         token.ThrowIfCancellationRequested();
-        Require(Path.IsPathFullyQualified(path) && !path.StartsWith(@"\\") && !path.StartsWith("//") &&
+        Input.Require(Path.IsPathFullyQualified(path) && !path.StartsWith(@"\\") && !path.StartsWith("//") &&
             !path[2..].Contains(':') && new DriveInfo(Path.GetPathRoot(path)!).DriveType==DriveType.Fixed,"Choose a local file.");
         var info=new FileInfo(path);
-        for(var dir=info.Directory;dir!=null;dir=dir.Parent) Require(dir.LinkTarget==null,"Linked folder.");
-        Require(info.LinkTarget==null && info.Length is >0 and <=8000000,"File must be local and 1–8,000,000 bytes.");
+        for(var dir=info.Directory;dir!=null;dir=dir.Parent) Input.Require(dir.LinkTarget==null,"Linked folder.");
+        Input.Require(info.LinkTarget==null && info.Length is >0 and <=8000000,"File must be local and 1–8,000,000 bytes.");
         using var stream=info.Open(FileMode.Open,FileAccess.Read,FileShare.Read);
-        Require(stream.Length==info.Length,"File changed.");
+        Input.Require(stream.Length==info.Length,"File changed.");
         var bytes=new byte[stream.Length];
         stream.ReadExactly(bytes);
         var ext=info.Extension.ToLowerInvariant();
@@ -67,7 +67,7 @@ internal sealed partial class LocalDatabase : IImports
         foreach(var raw in batch.Rows){
             token.ThrowIfCancellationRequested();
             var row=NormalizeRows.Map(raw,m);
-            Require((budget+=Json(row).Length)<32000000,"Preview exceeds memory limit. Split the source.");
+            Input.Require((budget+=Json(row).Length)<32000000,"Preview exceeds memory limit. Split the source.");
             if(row.Status=="Ready"){
                 var previous=seen.GetValueOrDefault(row.Key);
                 if(previous==null && q.One("SELECT Payload FROM Historical WHERE Company=$0 AND IdentityKey=$1",company,row.Key) is string payload)
@@ -90,8 +90,8 @@ internal sealed partial class LocalDatabase : IImports
     public Task<Guid> Confirm(string path,Preview preview,bool acceptRepeated,IProgress<int>? progress=null,CancellationToken token=default)=>Atomic(q=>{
         var company=preview.Company;
         var p=Stage(q,company,path,Parse<Mapping>(Json(preview.Profile)),token);
-        Require(p.Ready && Json(p)==Json(preview),"Blocked or changed. Preview again.");
-        Require(acceptRepeated || p.Rows.All(r=>r.Status!="Probable"),"Review repeated transactions.");
+        Input.Require(p.Ready && Json(p)==Json(preview),"Blocked or changed. Preview again.");
+        Input.Require(acceptRepeated || p.Rows.All(r=>r.Status!="Probable"),"Review repeated transactions.");
         var id=Guid.NewGuid();
         var receipt=new Receipt(id,DateTime.UtcNow,p.Summary,"Committed",Json(p.Checks));
         q.Write("INSERT INTO Imports VALUES($0,$1,$2,$3,$4,$5,$6)",company,id,p.User,p.Hash,p.Format,Json(p.Profile),Json(receipt));
@@ -104,7 +104,7 @@ internal sealed partial class LocalDatabase : IImports
             if(last!=percent) progress?.Report(last=percent);
         }
         var stored=ReadRows(q,company,id);
-        Require(stored.Length==p.Rows.Length && stored.Zip(p.Rows).All(pair=>Json(pair.First)==Json(pair.Second)) &&
+        Input.Require(stored.Length==p.Rows.Length && stored.Zip(p.Rows).All(pair=>Json(pair.First)==Json(pair.Second)) &&
             Json(Reconcile.Check(stored))==receipt.Report,"Readback failed.");
         if(Authorize(q,company).User!=p.User) throw Denied();
         token.ThrowIfCancellationRequested();

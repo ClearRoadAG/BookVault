@@ -150,7 +150,7 @@
     <StackPanel Margin="32,26">
      <TextBlock Text="BookVault   /   Workspace" Foreground="{DynamicResource Muted}" FontSize="13"/>
      <TextBlock Text="{Binding Navigation.Current.Title}" FontSize="32" FontWeight="SemiBold" Margin="0,4,0,22"/>
-     <ContentControl Content="{Binding Navigation.Current}" Foreground="{DynamicResource Ink}"/>
+     <ContentControl x:Name="ImportHost"/><ContentControl x:Name="StandardPage" Content="{Binding Navigation.Current}" Foreground="{DynamicResource Ink}"/>
     </StackPanel>
    </ScrollViewer>
   </DockPanel>
