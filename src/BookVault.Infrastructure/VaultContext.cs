@@ -85,7 +85,7 @@ internal static class Ownership
 {
     // Keep the binding even after deletion. REPLACE can implicitly delete without firing delete triggers.
     internal const string Rules = """
-        CREATE TABLE LimitOwners(Id TEXT PRIMARY KEY, CompanyId TEXT NOT NULL) STRICT;
+        CREATE TABLE LimitOwners(Id TEXT PRIMARY KEY, CompanyId TEXT NOT NULL) STRICT, WITHOUT ROWID;
         INSERT INTO LimitOwners SELECT Id,CompanyId FROM Limits;
         CREATE TRIGGER RememberOwner BEFORE INSERT ON LimitOwners
           WHEN EXISTS(SELECT 1 FROM LimitOwners WHERE Id=NEW.Id)
@@ -118,4 +118,22 @@ internal static class Ownership
           WHEN EXISTS(SELECT 1 FROM Companies WHERE Id=NEW.Id)
           BEGIN SELECT RAISE(ABORT,'Duplicate company'); END;
         """;
+}
+
+[DbContext(typeof(VaultContext)), Migration(Id)]
+internal sealed class Integrity : Migration
+{
+    public const string Id = "20261230000300_Integrity";
+    protected override void Up(MigrationBuilder migration)
+    {
+        migration.Sql(Ownership.Rules);
+        migration.Sql("""
+            CREATE INDEX LimitAmounts ON Limits(CompanyId,Units);
+            CREATE TRIGGER CurrencyScale BEFORE INSERT ON Companies
+              WHEN (NEW.Profile_Currency,NEW.Profile_Precision) NOT IN
+                (('USD',2),('JPY',0),('KWD',3),('TST',8))
+              BEGIN SELECT RAISE(ABORT,'Unsupported currency scale'); END;
+            """);
+    }
+    protected override void Down(MigrationBuilder migration) => throw new NotSupportedException();
 }

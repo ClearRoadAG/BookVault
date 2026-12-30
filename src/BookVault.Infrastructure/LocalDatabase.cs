@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore.Storage;
 using BookVault.Application;
 using BookVault.Domain;
 using Microsoft.Data.Sqlite;
@@ -28,8 +29,9 @@ internal sealed partial class LocalDatabase(string path, string backups) : IData
         var db = Open(path);
         try
         {
+            ValidateSchema(db, true);
             if (Scalar(db, "SELECT IdentityKey FROM Installation WHERE Id=1") as string != installation ||
-                Scalar(db, "SELECT max(MigrationId) FROM __EFMigrationsHistory") as string != Policies.Id)
+                Scalar(db, "SELECT max(MigrationId) FROM __EFMigrationsHistory") as string != Integrity.Id)
                 throw new StorageException("Database changed. Restart BookVault.");
             return db;
         }
@@ -50,6 +52,10 @@ internal sealed partial class LocalDatabase(string path, string backups) : IData
                 using var lease = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
                 return work();
             }, token).ConfigureAwait(false);
+        }
+        catch (SqliteException e) when (e.SqliteErrorCode is 11 or 26)
+        {
+            throw new StorageException("Database damaged or unreadable. Preserve it for recovery.", e);
         }
         catch (Exception e) when (e is SqliteException or DbUpdateException or IOException
             or UnauthorizedAccessException or System.Text.Json.JsonException)
@@ -85,10 +91,11 @@ internal sealed partial class LocalDatabase(string path, string backups) : IData
         return cmd.ExecuteScalar();
     }
 
-    private static string[] Rows(SqliteConnection connection, string sql)
+    private static string[] Rows(SqliteConnection connection, string sql, SqliteTransaction? transaction = null)
     {
         using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
+        cmd.Transaction = transaction;
         using var reader = cmd.ExecuteReader();
         List<string> values = [];
         while (reader.Read()) values.Add(reader.GetString(0));
@@ -97,23 +104,15 @@ internal sealed partial class LocalDatabase(string path, string backups) : IData
 
     private static DatabaseHealth Inspect(SqliteConnection connection, bool latest = true)
     {
-        var versions = Rows(connection, "SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId");
-        if (versions is not [Foundation.Id, Policies.Id] && (latest || versions is not [Foundation.Id]))
-            throw new StorageException("Unsupported schema. Check your BookVault version.");
+        var version = ValidateSchema(connection, latest);
         if (Scalar(connection, "PRAGMA integrity_check") is not "ok" ||
             Scalar(connection, "PRAGMA foreign_key_check") != null ||
             Scalar(connection, "SELECT IdentityKey FROM Installation WHERE Id=1 AND Product='BookVault'") is not string key)
             throw new StorageException("Database integrity check failed.");
-        if (versions.Length == 2)
-        {
-            Scalar(connection, "SELECT CompanyId,Id,Currency,Precision,Units FROM Limits LIMIT 0");
-            if (Scalar(connection, "SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name='FixedOwner'") is not 1L ||
-                Scalar(connection, "SELECT count(*) FROM pragma_foreign_key_list('Limits')") is not 3L)
-                throw new StorageException("Company ownership constraints are missing.");
-        }
         using var db = Context(connection);
+        ValidateContent(connection, version);
         _ = db.Set<CompanyRow>().IgnoreQueryFilters().Take(1).ToList();
-        return new(key, versions.Last(), Convert.ToInt32(Scalar(connection, "SELECT count(*) FROM Companies")));
+        return new(key, version, Convert.ToInt32(Scalar(connection, "SELECT count(*) FROM Companies")));
     }
 
     public Task<DatabaseHealth> InitializeAsync() => Run(() =>
@@ -124,7 +123,7 @@ internal sealed partial class LocalDatabase(string path, string backups) : IData
         using (var connection = Open(target, exists ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadWriteCreate))
         {
             using var db = Context(connection);
-            if (!exists || Inspect(connection, false).Schema != Policies.Id)
+            if (!exists || Inspect(connection, false).Schema != Integrity.Id)
             {
                 if (exists)
                 {
@@ -132,8 +131,9 @@ internal sealed partial class LocalDatabase(string path, string backups) : IData
                         Scalar(connection, "SELECT 1 FROM __EFMigrationsLock LIMIT 1") != null)
                         throw new StorageException("Migration interrupted. Review the recovery copies before retrying.");
                     Snapshot(connection, BackupReason.BeforeMigration);
+                    Upgrade(connection, ValidateSchema(connection,false));
                 }
-                db.Database.Migrate();
+                else db.Database.Migrate();
             }
             Inspect(connection);
         }
@@ -156,10 +156,13 @@ internal sealed partial class LocalDatabase(string path, string backups) : IData
         profile.Validate();
         using var connection = OpenLive();
         using var db = Context(connection);
+        using var transaction = db.Database.BeginTransaction();
+        ValidateSchema(connection, true, (SqliteTransaction)transaction.GetDbTransaction());
         var now = DateTime.UtcNow;
         var row = new CompanyRow { Id = Guid.NewGuid(), Profile = profile, Created = now, Modified = now, Version = 1 };
         db.Add(row);
         db.SaveChanges();
+        transaction.Commit();
         return row.Value();
     });
 
@@ -169,6 +172,7 @@ internal sealed partial class LocalDatabase(string path, string backups) : IData
         using var connection = OpenLive();
         using var db = Context(connection, context.CompanyId);
         using var transaction = db.Database.BeginTransaction();
+        ValidateSchema(connection, true, (SqliteTransaction)transaction.GetDbTransaction());
         var row = db.Set<CompanyRow>().SingleOrDefault() ?? throw new StorageException("Unknown company.");
         var session = new CompanyOperation(db, row);
         var result = operation(session);
@@ -179,3 +183,6 @@ internal sealed partial class LocalDatabase(string path, string backups) : IData
         return result;
     }, token: cancellation);
 }
+
+
+

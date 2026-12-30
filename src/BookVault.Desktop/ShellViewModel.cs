@@ -27,6 +27,11 @@ public sealed class ShellViewModel(NavigationService navigation, PreferenceServi
             DatabaseStatus = $"Database ready · {health.Companies} companies";
             logger.LogInformation(new EventId(7), "Database ready");
         }
+        catch (StorageException error)
+        {
+            DatabaseStatus = "Database unavailable. " + error.Message;
+            logger.LogError(new EventId(8), "Database unavailable");
+        }
         catch (Exception)
         {
             DatabaseStatus = "Database unavailable. Check file access and version, then restart.";
@@ -70,3 +75,4 @@ public sealed class ShellViewModel(NavigationService navigation, PreferenceServi
         public event EventHandler? CanExecuteChanged { add { } remove { } }
     }
 }
+
