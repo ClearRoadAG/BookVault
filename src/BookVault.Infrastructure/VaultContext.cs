@@ -85,7 +85,7 @@ internal static class Ownership
 {
     // Keep the binding even after deletion. REPLACE can implicitly delete without firing delete triggers.
     internal const string Rules = """
-        CREATE TABLE LimitOwners(Id TEXT PRIMARY KEY, CompanyId TEXT NOT NULL) STRICT, WITHOUT ROWID;
+        CREATE TABLE LimitOwners(Id TEXT COLLATE NOCASE PRIMARY KEY, CompanyId TEXT NOT NULL) STRICT, WITHOUT ROWID;
         INSERT INTO LimitOwners SELECT Id,CompanyId FROM Limits;
         CREATE TRIGGER RememberOwner BEFORE INSERT ON LimitOwners
           WHEN EXISTS(SELECT 1 FROM LimitOwners WHERE Id=NEW.Id)
@@ -108,14 +108,14 @@ internal static class Ownership
             OR NEW.Currency<>OLD.Currency OR NEW.Precision<>OLD.Precision
           BEGIN SELECT RAISE(ABORT,'Immutable limit identity'); END;
         CREATE TRIGGER CompanyIdentity BEFORE UPDATE ON Companies
-          WHEN NEW.Id<>OLD.Id OR NEW.Profile_Currency<>OLD.Profile_Currency
+          WHEN NEW.rowid<>OLD.rowid OR NEW.Id<>OLD.Id OR NEW.Profile_Currency<>OLD.Profile_Currency
             OR NEW.Profile_Precision<>OLD.Profile_Precision
           BEGIN SELECT RAISE(ABORT,'Immutable company identity'); END;
         CREATE TRIGGER ParentDelete BEFORE DELETE ON Companies
           WHEN EXISTS(SELECT 1 FROM Limits WHERE CompanyId=OLD.Id)
           BEGIN SELECT RAISE(ABORT,'Company in use'); END;
         CREATE TRIGGER ParentInsert BEFORE INSERT ON Companies
-          WHEN EXISTS(SELECT 1 FROM Companies WHERE Id=NEW.Id)
+          WHEN EXISTS(SELECT 1 FROM Companies WHERE Id=NEW.Id COLLATE NOCASE OR rowid=NEW.rowid)
           BEGIN SELECT RAISE(ABORT,'Duplicate company'); END;
         """;
 }
@@ -128,6 +128,7 @@ internal sealed class Integrity : Migration
     {
         migration.Sql(Ownership.Rules);
         migration.Sql("""
+            CREATE UNIQUE INDEX CompanyIdentifiers ON Companies(Id COLLATE NOCASE);
             CREATE INDEX LimitAmounts ON Limits(CompanyId,Units);
             CREATE TRIGGER CurrencyScale BEFORE INSERT ON Companies
               WHEN (NEW.Profile_Currency,NEW.Profile_Precision) NOT IN

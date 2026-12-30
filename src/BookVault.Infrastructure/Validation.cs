@@ -47,11 +47,14 @@ internal sealed partial class LocalDatabase
     private static void ValidateContent(SqliteConnection c, string version)
     {
         using var cmd = c.CreateCommand();
+        int unsupported = 0;
         cmd.CommandText = "SELECT Profile_Currency,Profile_Precision FROM Companies";
         using (var r = cmd.ExecuteReader())
             while (r.Read())
                 if (!Money.Supports(r.GetString(0), r.GetInt32(1)))
-                    throw new StorageException("Unsupported currency scale. Review before migration.");
+                    unsupported++;
+        if (unsupported > 0)
+            throw new StorageException($"Unsupported currency scale in {unsupported} company profiles. Review before migration.");
         if (version != Foundation.Id && Scalar(c,"SELECT 1 FROM Limits WHERE typeof(Units)<>'integer' LIMIT 1") != null)
             throw new StorageException("Invalid financial storage.");
         if (version == Integrity.Id && Scalar(c,"""
@@ -101,6 +104,8 @@ internal sealed partial class LocalDatabase
 
     private static void Upgrade(SqliteConnection c, string version)
     {
+        if (Scalar(c, "SELECT 1 FROM __EFMigrationsLock LIMIT 1") != null)
+            throw new StorageException("Migration interrupted. Review the recovery copies before retrying.");
         var before = Fingerprint(c,version);
         using var context = Context(c);
         context.Database.Migrate();
@@ -108,4 +113,3 @@ internal sealed partial class LocalDatabase
             throw new StorageException("Migration verification failed. Retain the pre-migration backup.");
     }
 }
-

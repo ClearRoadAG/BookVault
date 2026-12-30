@@ -40,6 +40,24 @@ public sealed class ShellViewModel(NavigationService navigation, PreferenceServi
         PropertyChanged?.Invoke(this, new(nameof(DatabaseStatus)));
     }
 
+    public async Task<bool> RestoreAsync(IDatabase database, string file, string confirmedHash)
+    {
+        bool restored = false;
+        try
+        {
+            var health = await database.RestoreAsync(file, confirmedHash);
+            DatabaseStatus = $"Database ready · {health.Companies} companies";
+            restored = true;
+        }
+        catch (StorageException)
+        {
+            DatabaseStatus = "Restore failed. Keep the original and backup. Check database status before continuing.";
+            logger.LogError(new EventId(8), "Restore failed");
+        }
+        PropertyChanged?.Invoke(this, new(nameof(DatabaseStatus)));
+        return restored;
+    }
+
     public bool Dark
     {
         get => preferences.Current.Theme == Theme.Dark;
@@ -75,4 +93,3 @@ public sealed class ShellViewModel(NavigationService navigation, PreferenceServi
         public event EventHandler? CanExecuteChanged { add { } remove { } }
     }
 }
-
