@@ -71,6 +71,59 @@ public class ShellTests
                 window.Height = window.MinHeight;
                 window.ShowActivated = false;
                 window.Show();
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(window.Dispatcher));
+                void Until(Func<bool> completed)
+                {
+                    var watch=System.Diagnostics.Stopwatch.StartNew();
+                    while(!completed())
+                    {
+                        if(watch.Elapsed.TotalSeconds>20) throw new TimeoutException();
+                        window.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
+                    }
+                    window.UpdateLayout();
+                }
+                var start=window.StartAsync(host.Services.GetRequiredService<IDatabase>());
+                Until(()=>start.IsCompleted);
+                var gate=(ContentControl)window.FindName("Gate");
+                Assert.True(gate.Content is IdentityPanel,gate.Content?.ToString());
+                var panel=Assert.IsType<IdentityPanel>(gate.Content);
+                T Field<T>(string name) where T:FrameworkElement => (T)panel.FindName(name);
+                void Click(string name)
+                {
+                    var button=Field<Button>(name);
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Until(()=>Field<StackPanel>("Form").IsEnabled);
+                }
+                void Account()
+                {
+                    ((Button)window.FindName("Profile")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Until(()=>gate.Content==panel);
+                }
+                var secret=Guid.NewGuid().ToString();
+                Assert.False(((Grid)window.FindName("Workspace")).IsVisible);
+                Field<TextBox>("Login").Text="owner";
+                Field<TextBox>("Display").Text="Owner";
+                Field<TextBox>("Initial").Text="Alpha";
+                Field<PasswordBox>("Secret").Password=secret;
+                Click("Enter");
+                Assert.Null(gate.Content);
+                Account();
+                Field<TextBox>("CompanyName").Text="Beta";
+                Click("AddCompany");
+                Assert.Equal("Beta",((TextBlock)window.FindName("ContextLabel")).Text);
+                Account();
+                Field<ComboBox>("Companies").SelectedIndex=0;
+                Click("Switch");
+                Assert.Equal("Alpha",((TextBlock)window.FindName("ContextLabel")).Text);
+                Account();
+                Click("Exit");
+                Assert.False(((Grid)window.FindName("Workspace")).IsVisible);
+                Field<TextBox>("Login").Text="owner";
+                Click("Enter");
+                Assert.Contains("failed",Field<TextBlock>("Notice").Text);
+                Field<PasswordBox>("Secret").Password=secret;
+                Click("Enter");
+                Assert.Null(gate.Content);
                 var nav = host.Services.GetRequiredService<NavigationService>();
                 var list = Children(window).OfType<ListBox>().Single();
                 string[] titles = ["Dashboard", "Customers", "Vendors", "Sales", "Purchases",
@@ -90,9 +143,7 @@ public class ShellTests
                     Assert.Contains(labels, t => t.Text == page.Description);
                 }
                 var shell = host.Services.GetRequiredService<ShellViewModel>();
-                var startup = shell.InitializeAsync(host.Services.GetRequiredService<IDatabase>());
-                while (!startup.IsCompleted)
-                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
                 Assert.Contains("ready", shell.DatabaseStatus);
                 for (int pass = 0; pass < (Environment.GetEnvironmentVariable("BV_EXTENDED") == "1" ? 60 : 3); pass++)
                 {
@@ -112,6 +163,10 @@ public class ShellTests
                 boxes[0].SetCurrentValue(CheckBox.IsCheckedProperty, true);
                 Assert.True(host.Services.GetRequiredService<ShellViewModel>().Dark);
                 Assert.Equal("#FF111B29", window.Background.ToString());
+                Account();
+                Assert.True(Field<Expander>("People").IsVisible);
+                Click("Exit");
+                Assert.True(Field<Button>("Enter").IsVisible);
                 Console.WriteLine($"DPI scale {VisualTreeHelper.GetDpi(window).DpiScaleX}");
             }
             catch (Exception error) { failure = error; }

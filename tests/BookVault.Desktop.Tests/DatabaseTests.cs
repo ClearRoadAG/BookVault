@@ -16,12 +16,25 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
     private string Copies => Path.Combine(root.FullName, "copies");
     private LocalDatabase Db => field ??= new(FileName, Copies);
     private static readonly CompanyProfile Profile = new("Synthetic", null, "US", "USD", 2, "UTC", 1, 1);
+    private readonly string password = Guid.NewGuid().ToString();
+    private async Task Authenticate(LocalDatabase database)
+    {
+        if(await database.NeedsSetup()) await database.Setup("fixture","Fixture",password,null);
+        if(await database.Current()==null) Assert.True(await database.Login("fixture",password));
+    }
+    private async Task<Company> Create(CompanyProfile profile)
+    {
+        await Authenticate(Db);
+        var company=await Db.CreateAsync(profile);
+        await Db.Switch(company.Id);
+        return company;
+    }
     private static CompanyLimit Limit(Guid owner) => new(owner, Guid.NewGuid(), "USD", 1.23m);
     [Fact]
     public async Task OffThreadAndExclusive()
     {
         await Db.InitializeAsync();
-        var a = await Db.CreateAsync(Profile);
+        var a = await Create(Profile);
         using var release = new ManualResetEventSlim();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var pending = Db.ExecuteAsync(new(a.Id), x =>
@@ -46,7 +59,7 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
         await Db.InitializeAsync();
         using var c = LocalDatabase.Open(FileName);
         LocalDatabase.Scalar(c, "PRAGMA journal_mode=WAL");
-        await Db.CreateAsync(Profile);
+        await Create(Profile);
         var file = await Db.BackupAsync();
         var info = await Db.VerifyAsync(file);
         Assert.Equal(1, info.Health.Companies);
@@ -62,10 +75,12 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
     public async Task IsolationAndConstraints()
     {
         Assert.Equal(0, (await Db.InitializeAsync()).Companies);
-        var a = await Db.CreateAsync(Profile);
-        var b = await Db.CreateAsync(Profile);
+        var a = await Create(Profile);
+        var b = await Create(Profile);
+        await Db.Switch(a.Id);
         var limit = Limit(a.Id);
         await Db.ExecuteAsync(new(a.Id), x => { x.AddLimit(limit); return true; });
+        await Db.Switch(b.Id);
         await Db.ExecuteAsync(new(b.Id), x =>
         {
             Assert.Null(x.FindLimit(limit.Id));
@@ -82,7 +97,7 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
     public async Task Rollbacks()
     {
         await Db.InitializeAsync();
-        var a = await Db.CreateAsync(Profile);
+        var a = await Create(Profile);
         var item = Limit(a.Id);
         var duplicate = Limit(a.Id);
         await Db.ExecuteAsync(new(a.Id), x => { x.AddLimit(duplicate); return true; });
@@ -118,7 +133,7 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
         foreach (var (currency, scale, amount) in new[] { ("JPY",0,9223372036854775807m),
             ("KWD",3,-1.005m), ("USD",2,Enumerable.Repeat(.01m,1000).Sum()), ("TST",8,.00000001m) })
         {
-            var a = await Db.CreateAsync(Profile with { Currency = currency, Precision = scale });
+            var a = await Create(Profile with { Currency = currency, Precision = scale });
             var item = new CompanyLimit(a.Id, Guid.NewGuid(), currency, amount);
             await Db.ExecuteAsync(new(a.Id), x => { x.AddLimit(item); return true; });
             Assert.Equal(item, await Db.ExecuteAsync(new(a.Id), x => x.FindLimit(item.Id)));
@@ -135,17 +150,19 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
     public async Task Recovery()
     {
         await Db.InitializeAsync();
-        var a = await Db.CreateAsync(Profile);
+        var a = await Create(Profile);
         var file = await Db.BackupAsync(BackupReason.BeforeUpgrade);
         var info = await Db.VerifyAsync(file);
         await Db.ExecuteAsync(new(a.Id), x => { x.Update(Profile with { Active = false }); return true; });
         await Db.RestoreAsync(file, info.Sha256);
         Assert.Equal(info.Health, await Db.InitializeAsync());
+        await Authenticate(Db);
         Assert.Equal(a, await Db.ExecuteAsync(new(a.Id), x => x.Current));
-        await Db.CreateAsync(Profile);
+        await Create(Profile);
         await Assert.ThrowsAsync<StorageException>(() => Db.RestoreAsync(file, info.Sha256));
         var empty = new LocalDatabase(FileName + ".recovered", Copies);
         Assert.Equal(info.Health, await empty.RestoreAsync(file, info.Sha256));
+        await Authenticate(empty);
         Assert.Equal(a, await empty.ExecuteAsync(new(a.Id), x => x.Current));
         File.WriteAllText(file, "broken");
         await Assert.ThrowsAsync<StorageException>(() => Db.RestoreAsync(file, info.Sha256));
@@ -192,7 +209,7 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
         using (File.Open(FileName, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             await Assert.ThrowsAsync<StorageException>(() => Db.CheckAsync());
         Assert.Equal(health, await Db.CheckAsync());
-        var a = await Db.CreateAsync(Profile);
+        var a = await Create(Profile);
         await Task.WhenAll(Enumerable.Range(1, 10).Select(i => Db.ExecuteAsync(new(a.Id), x =>
         {
             x.Update(Profile with { Name = $"Synthetic {i}" });
@@ -205,9 +222,9 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
     public async Task InterruptedWriteAndReplacement()
     {
         await Db.InitializeAsync();
-        var a = await Db.CreateAsync(Profile);
+        var a = await Create(Profile);
         using (var connection = LocalDatabase.Open(FileName))
-            LocalDatabase.Scalar(connection, "BEGIN IMMEDIATE; DELETE FROM Companies;");
+            LocalDatabase.Scalar(connection, "BEGIN IMMEDIATE; PRAGMA defer_foreign_keys=ON; DELETE FROM Companies;");
         Assert.Equal(a, await Db.ExecuteAsync(new(a.Id), x => x.Current));
         var other = new LocalDatabase(FileName + ".other", Copies);
         await other.InitializeAsync();
@@ -220,7 +237,7 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
     public async Task IntegerOrderAndSum()
     {
         await Db.InitializeAsync();
-        var a = await Db.CreateAsync(Profile);
+        var a = await Create(Profile);
         await Db.ExecuteAsync(new(a.Id), x =>
         {
             foreach (var n in new[] { 10m, -1m, 2m, .01m, .01m })
@@ -243,7 +260,7 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
         }
         await Db.InitializeAsync();
         Mark("init");
-        var a = await Db.CreateAsync(Profile);
+        var a = await Create(Profile);
         Mark("insert");
         CompanyContext scope = new(a.Id);
         await Db.ExecuteAsync(scope, x => x.Current);
@@ -289,6 +306,7 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
             var info = await Db.VerifyAsync(file);
             var target = new LocalDatabase(file+".target", Copies);
             await target.RestoreAsync(file, info.Sha256);
+            await Authenticate(target);
             await target.ExecuteAsync(new(a), s =>
             {
                 foreach (var item in items)
@@ -342,8 +360,8 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
     public async Task RawOwnership()
     {
         await Db.InitializeAsync();
-        var a = (await Db.CreateAsync(Profile)).Id.ToString().ToUpperInvariant();
-        var b = (await Db.CreateAsync(Profile)).Id.ToString().ToUpperInvariant();
+        var a = (await Create(Profile)).Id.ToString().ToUpperInvariant();
+        var b = (await Create(Profile)).Id.ToString().ToUpperInvariant();
         using var c = LocalDatabase.Open(FileName);
         object? Sql(string sql) => LocalDatabase.Scalar(c,sql);
         Assert.Equal(1L,Sql("PRAGMA foreign_keys"));
