@@ -1,0 +1,89 @@
+<UserControl x:Class="BookVault.Desktop.IdentityPanel"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="{DynamicResource Ink}">
+ <UserControl.Resources>
+  <Style TargetType="TextBox">
+   <Setter Property="Padding" Value="8"/><Setter Property="Margin" Value="0,4,0,10"/>
+   <Setter Property="Background" Value="{DynamicResource Canvas}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+  </Style>
+  <Style TargetType="PasswordBox">
+   <Setter Property="Padding" Value="8"/><Setter Property="Margin" Value="0,4,0,10"/>
+   <Setter Property="Background" Value="{DynamicResource Canvas}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="MaxLength" Value="257"/>
+  </Style>
+  <Style TargetType="ComboBox"><Setter Property="Padding" Value="8"/><Setter Property="Margin" Value="0,4,0,10"/></Style>
+ </UserControl.Resources>
+ <DockPanel Margin="28,18" MaxWidth="760">
+  <TextBlock DockPanel.Dock="Top" Text="BookVault" FontWeight="Bold" Foreground="{DynamicResource Accent}" FontSize="24"/>
+  <TextBlock x:Name="Notice" DockPanel.Dock="Bottom" Margin="0,12" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+   <Border Background="{DynamicResource Panel}" CornerRadius="12" Padding="26" Margin="0,12,8,0">
+    <StackPanel x:Name="Form">
+     <StackPanel x:Name="Entry" MaxWidth="430">
+      <TextBlock x:Name="Heading" FontSize="26" FontWeight="SemiBold" Margin="0,0,0,18"/>
+      <TextBlock Text="Username"/><TextBox x:Name="Login" AutomationProperties.Name="Username"/>
+      <StackPanel x:Name="First">
+       <TextBlock Text="Administrator display name"/><TextBox x:Name="Display" AutomationProperties.Name="Administrator display name"/>
+       <TextBlock Text="New company (US · USD · UTC) — leave blank to use existing companies only" TextWrapping="Wrap"/>
+       <TextBox x:Name="Initial" AutomationProperties.Name="Initial company"/>
+       <TextBlock Text="Choose at least 15 characters with four distinct characters." TextWrapping="Wrap"/>
+      </StackPanel>
+      <TextBlock Text="Password"/><PasswordBox x:Name="Secret" AutomationProperties.Name="Password"/>
+      <Button x:Name="Enter" IsDefault="True" Click="Run"/>
+     </StackPanel>
+     <StackPanel x:Name="Account" Visibility="Collapsed">
+      <TextBlock x:Name="Who" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12"/>
+      <WrapPanel><Button x:Name="Back" Content="Workspace" Click="Run"/><Button x:Name="Exit" Content="Sign out" Click="Run" Margin="10,0"/></WrapPanel>
+      <TextBlock Text="Company" Margin="0,18,0,0"/>
+      <ComboBox x:Name="Companies" DisplayMemberPath="Name" SelectedValuePath="Id" AutomationProperties.Name="Company"/>
+      <Button x:Name="Switch" Content="Open selected company" Click="Run"/>
+      <Expander x:Name="NewCompany" Header="Create company" Margin="0,15" Foreground="{DynamicResource Ink}">
+       <StackPanel><TextBlock Text="Company name (US · USD · UTC)"/><TextBox x:Name="CompanyName" AutomationProperties.Name="Company name"/>
+        <Button x:Name="AddCompany" Content="Create and open" Click="Run"/></StackPanel>
+      </Expander>
+      <Expander Header="Change my password" Foreground="{DynamicResource Ink}">
+       <StackPanel><TextBlock Text="Current password"/><PasswordBox x:Name="Old" AutomationProperties.Name="Current password"/>
+        <TextBlock Text="New password"/><PasswordBox x:Name="Replacement" AutomationProperties.Name="New password"/>
+        <Button x:Name="Change" Content="Change password and sign out" Click="Run"/></StackPanel>
+      </Expander>
+      <Expander x:Name="People" Header="Users and memberships" Margin="0,15" Foreground="{DynamicResource Ink}">
+       <StackPanel>
+        <TextBlock Text="Search by username or display name"/><TextBox x:Name="Search" AutomationProperties.Name="Search"/>
+        <Button x:Name="Find" Content="Search members" Click="Run"/>
+        <ComboBox x:Name="Members" DisplayMemberPath="Login" SelectionChanged="SelectMember" AutomationProperties.Name="Members"/>
+        <TextBlock x:Name="Status" TextWrapping="Wrap"/>
+        <StackPanel x:Name="Membership">
+         <TextBlock Text="Username (enter an existing login to add a member)"/><TextBox x:Name="Username" AutomationProperties.Name="Member username"/>
+         <TextBlock Text="Company role"/><ComboBox x:Name="Assignment" DisplayMemberPath="Name" SelectedValuePath="Id" AutomationProperties.Name="Company role"/>
+         <TextBlock Text="Access ends at UTC midnight (yyyy-MM-dd, optional)"/><TextBox x:Name="Expiry" AutomationProperties.Name="Expiry"/>
+         <WrapPanel><Button x:Name="Assign" Content="Add or update access" Click="Run"/><Button x:Name="Remove" Content="Remove access" Click="Run" Margin="10,0"/></WrapPanel>
+        </StackPanel>
+        <StackPanel x:Name="Management">
+         <TextBlock Text="Global account details · affects all companies" Margin="0,18,0,6" FontWeight="Bold"/>
+         <TextBlock Text="Display name"/><TextBox x:Name="FullName" AutomationProperties.Name="Display name"/>
+         <TextBlock Text="Email (optional)"/><TextBox x:Name="Email" AutomationProperties.Name="Email"/>
+         <CheckBox x:Name="Enabled" Content="Account enabled"/>
+         <Button x:Name="Edit" Content="Save selected account" Click="Run" Margin="0,8"/>
+         <TextBlock Text="New password for creation or reset"/><PasswordBox x:Name="NewSecret" AutomationProperties.Name="Account password"/>
+         <WrapPanel><Button x:Name="Create" Content="Create enabled user with role" Click="Run"/><Button x:Name="Reset" Margin="10,0" Content="Reset selected password" Click="Run"/></WrapPanel>
+        </StackPanel>
+       </StackPanel>
+      </Expander>
+      <Expander x:Name="Roles" Header="Roles and permissions" Foreground="{DynamicResource Ink}">
+       <StackPanel>
+        <ComboBox x:Name="RoleList" DisplayMemberPath="Name" SelectionChanged="SelectRole" AutomationProperties.Name="Roles"/>
+        <TextBlock Text="Role name"/><TextBox x:Name="RoleName" AutomationProperties.Name="Role name"/>
+        <CheckBox x:Name="Active" Content="Role active"/>
+        <WrapPanel x:Name="Grants"/>
+        <WrapPanel x:Name="RoleActions" Margin="0,12">
+         <Button x:Name="CreateRole" Content="Create custom role" Click="Run"/>
+         <Button x:Name="SaveRole" Content="Save selected role" Margin="10,0" Click="Run"/>
+        </WrapPanel>
+       </StackPanel>
+      </Expander>
+     </StackPanel>
+    </StackPanel>
+   </Border>
+  </ScrollViewer>
+ </DockPanel>
+</UserControl>

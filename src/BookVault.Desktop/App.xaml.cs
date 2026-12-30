@@ -36,6 +36,7 @@ public partial class App : System.Windows.Application
         builder.Services.AddSingleton(new Workspace());
         builder.Services.AddSingleton<NavigationService>();
         builder.Services.AddSingleton<ShellViewModel>();
+        builder.Services.AddSingleton<IdentityViewModel>();
         builder.Services.AddSingleton<MainWindow>();
         return builder.Build();
     }
@@ -61,8 +62,7 @@ public partial class App : System.Windows.Application
             host.Start();
             MainWindow = host.Services.GetRequiredService<MainWindow>();
             MainWindow.Show();
-            var startup = host.Services.GetRequiredService<ShellViewModel>()
-                .InitializeAsync(host.Services.GetRequiredService<IDatabase>());
+            var startup = ((MainWindow)MainWindow).StartAsync(host.Services.GetRequiredService<IDatabase>());
             bool closing = false;
             MainWindow.Closing += async (_, args) =>
             {
@@ -91,6 +91,7 @@ public partial class App : System.Windows.Application
     {
         try
         {
+            host?.Services.GetRequiredService<IAuthentication>().Logout().GetAwaiter().GetResult();
             host?.StopAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
             log?.LogInformation(new EventId(5), "Stopped");
         }

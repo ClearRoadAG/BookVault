@@ -1,12 +1,82 @@
 using System.Windows;
+using BookVault.Application;
+using System.Windows.Threading;
 
 namespace BookVault.Desktop;
 
 public partial class MainWindow : Window
 {
-    public MainWindow(ShellViewModel model)
+    private readonly DispatcherTimer timer=new() { Interval=TimeSpan.FromSeconds(5) };
+    private readonly IdentityPanel panel=new();
+    private readonly IdentityViewModel identity;
+    private bool activity,checking;
+    private ShellViewModel Shell=>(ShellViewModel)DataContext;
+    public async Task StartAsync(IDatabase db)
+    {
+        await Shell.InitializeAsync(db);
+        try
+        {
+            await identity.Refresh();
+            await panel.Render();
+            Display(false);
+            if(IsVisible) timer.Start();
+        }
+        catch { Workspace.Visibility=Visibility.Collapsed; Gate.Content=Shell.DatabaseStatus+" · Restart to retry."; }
+    }
+    private void Display(bool workspace)
+    {
+        var s=identity.Session;
+        ContextLabel.Text=s?.Companies.FirstOrDefault(c=>c.Id==s.Company)?.Name;
+        Profile.Content=s?.Display+" · Account";
+        Workspace.Visibility=workspace?Visibility.Visible:Visibility.Collapsed;
+        Gate.Content=workspace?null:panel;
+        Gate.Visibility=workspace?Visibility.Collapsed:Visibility.Visible;
+        if(!workspace && s==null) Shell.Navigation.Current=Shell.Navigation.Pages[0];
+    }
+    private async void OpenProfile(object sender,RoutedEventArgs e)
+    {
+        if(checking) return;
+        checking=true;
+        try { await identity.Refresh(true); await panel.Render(); Display(false); }
+        catch { Lock(); }
+        finally { checking=false; }
+    }
+    private void Lock()
+    {
+        timer.Stop(); Workspace.Visibility=Visibility.Collapsed;
+        Gate.Visibility=Visibility.Visible; Gate.Content="Unable to verify access. Restart BookVault.";
+    }
+    private async void Tick(object? sender,EventArgs e)
+    {
+        if(checking || panel.Busy || identity.Session==null) return;
+        checking=true;
+        try
+        {
+            var previous=identity.Session;
+            var active=activity; activity=false;
+            await identity.Refresh(active);
+            if(panel.Busy) return;
+            if(identity.Session is not {} s || s.Company!=previous.Company ||
+                !s.Permissions.SequenceEqual(previous.Permissions))
+            {
+                await panel.Render();
+                Display(false);
+            }
+        }
+        catch { Lock(); }
+        finally { checking=false; }
+    }
+    public MainWindow(ShellViewModel model, IdentityViewModel identity)
     {
         InitializeComponent();
+        this.identity=identity;
+        panel.DataContext=identity;
+        panel.ShowShell+=Display;
+        timer.Tick+=Tick;
+        Closed+=(_,_)=>timer.Stop();
+        PreviewKeyDown+=(_,_)=>activity=true;
+        PreviewMouseDown+=(_,_)=>activity=true;
+        PreviewMouseWheel+=(_,_)=>activity=true;
         DataContext = model;
         void ApplyTheme()
         {

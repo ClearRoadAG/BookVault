@@ -6,7 +6,7 @@ namespace BookVault.Desktop;
 
 public record PageViewModel(string Title, string Icon, string Description);
 public sealed record DashboardViewModel() : PageViewModel("Dashboard", "\uE80F",
-    "This is a new BookVault installation. No company is open.");
+    "Your local company workspace is open.");
 public sealed record SettingsViewModel() : PageViewModel("Settings", "\uE713",
     "Manage preferences for this Windows profile.");
 
