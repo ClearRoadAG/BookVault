@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using BookVault.Application;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 
 namespace BookVault.Infrastructure;
 
@@ -9,7 +10,7 @@ internal sealed partial class LocalDatabase
 {
     public Task<string> BackupAsync(BackupReason reason = BackupReason.Manual) => Run(() =>
     {
-        using var db = Open(path);
+        using var db = OpenLive();
         return Snapshot(db, reason);
     });
 
@@ -53,18 +54,38 @@ internal sealed partial class LocalDatabase
 
     public Task<DatabaseHealth> RestoreAsync(string file, string expectedSha256) => Run(() =>
     {
-        using var pin = File.OpenRead(file);
         var info = Verify(file);
-        if (info.Sha256 != expectedSha256 || info.Health.Schema != Policies.Id ||
+        using var pin = File.OpenRead(file);
+        if (info.Sha256 != expectedSha256 || Convert.ToHexString(SHA256.HashData(pin)) != expectedSha256 ||
             string.Equals(Path.GetFullPath(file), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase))
-            throw new StorageException("Confirm a current-version backup before restoring.");
-        using var source = Open(file, SqliteOpenMode.ReadOnly);
+            throw new StorageException("Confirm the selected backup before restoring.");
+        using var original = Open(file, SqliteOpenMode.ReadOnly);
+        var staged = path + "." + Guid.NewGuid() + ".tmp";
+        try
+        {
+            using var source = Open(staged, SqliteOpenMode.ReadWriteCreate);
+            original.BackupDatabase(source);
+            if (info.Health.Schema == Foundation.Id)
+            {
+                using var context = Context(source);
+                context.Database.Migrate();
+            }
+            var expected = info.Health with { Schema = Policies.Id };
+            if (Inspect(source) != expected || !Owners(original).SequenceEqual(Owners(source)))
+                throw new StorageException("Recovery copy validation failed.");
+            return Install(source, expected);
+        }
+        finally { File.Delete(staged); }
+    }, false);
+
+    private DatabaseHealth Install(SqliteConnection source, DatabaseHealth expected)
+    {
         var owners = Owners(source);
         bool exists = File.Exists(path);
         if (exists)
         {
             using var current = Open(path);
-            if (Inspect(current, false).Installation != info.Health.Installation || Owners(current).Except(owners).Any())
+            if (Inspect(current, false).Installation != expected.Installation || Owners(current).Except(owners).Any())
                 throw new StorageException("Restore would replace unrelated data.");
             Snapshot(current, BackupReason.BeforeRestore);
         }
@@ -73,9 +94,10 @@ internal sealed partial class LocalDatabase
             source.BackupDatabase(destination);
         using var reopened = Open(path);
         var health = Inspect(reopened);
-        if (health != info.Health || !owners.SequenceEqual(Owners(reopened)))
+        if (health != expected || !owners.SequenceEqual(Owners(reopened)))
             throw new StorageException("Restore verification failed. Keep the recovery copies.");
+        installation = health.Installation;
         ready = true;
         return health;
-    }, false);
+    }
 }

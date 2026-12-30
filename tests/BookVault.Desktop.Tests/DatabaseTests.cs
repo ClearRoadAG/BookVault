@@ -125,8 +125,8 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
         }
         Assert.Throws<OverflowException>(() => Money.Encode(decimal.MaxValue, 2));
         Assert.Throws<ArgumentException>(() => Money.Encode(1.005m, 2));
-        Assert.Equal(1m, decimal.Round(1.005m, 2, MidpointRounding.ToEven));
-        Assert.Equal(1.02m, decimal.Round(1.015m, 2, MidpointRounding.ToEven));
+        Assert.Equal(1m, Money.Round(1.005m, 2));
+        Assert.Equal(1.02m, Money.Round(1.015m, 2));
         using var c = LocalDatabase.Open(FileName);
         Assert.Equal(4L, LocalDatabase.Scalar(c, "SELECT count(*) FROM Limits WHERE typeof(Units)='integer'"));
     }
@@ -144,8 +144,14 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(a, await Db.ExecuteAsync(new(a.Id), x => x.Current));
         await Db.CreateAsync(Profile);
         await Assert.ThrowsAsync<StorageException>(() => Db.RestoreAsync(file, info.Sha256));
+        var empty = new LocalDatabase(FileName + ".recovered", Copies);
+        Assert.Equal(info.Health, await empty.RestoreAsync(file, info.Sha256));
+        Assert.Equal(a, await empty.ExecuteAsync(new(a.Id), x => x.Current));
         File.WriteAllText(file, "broken");
         await Assert.ThrowsAsync<StorageException>(() => Db.RestoreAsync(file, info.Sha256));
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file)));
+        File.WriteAllText(file + ".json", System.Text.Json.JsonSerializer.Serialize(info with { Sha256 = hash }));
+        await Assert.ThrowsAsync<StorageException>(() => Db.VerifyAsync(file));
         Assert.Equal(2, (await Db.CheckAsync()).Companies);
     }
 
@@ -171,6 +177,12 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
         using (var c = LocalDatabase.Open(FileName))
         using (var db = LocalDatabase.Context(c))
             db.GetService<IMigrator>().Migrate(Foundation.Id);
+        var earlier = Directory.GetFiles(Copies);
+        Assert.Equal(1, (await Db.InitializeAsync()).Companies);
+        var previous = Directory.GetFiles(Copies, "*BeforeMigration*.db").Except(earlier).Single();
+        var verified = await Db.VerifyAsync(previous);
+        Assert.Equal(Foundation.Id, verified.Health.Schema);
+        Assert.Equal(Policies.Id, (await Db.RestoreAsync(previous, verified.Sha256)).Schema);
         Assert.Equal(1, (await Db.InitializeAsync()).Companies);
         using (var c = LocalDatabase.Open(FileName))
             LocalDatabase.Scalar(c, "INSERT INTO __EFMigrationsHistory VALUES('future','11')");
@@ -191,6 +203,37 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
             return true;
         })));
         Assert.Equal(11, await Db.ExecuteAsync(new(a.Id), x => x.Current.Version));
+    }
+
+    [Fact]
+    public async Task InterruptedWriteAndReplacement()
+    {
+        await Db.InitializeAsync();
+        var a = await Db.CreateAsync(Profile);
+        using (var connection = LocalDatabase.Open(FileName))
+            LocalDatabase.Scalar(connection, "BEGIN IMMEDIATE; DELETE FROM Companies;");
+        Assert.Equal(a, await Db.ExecuteAsync(new(a.Id), x => x.Current));
+        var other = new LocalDatabase(FileName + ".other", Copies);
+        await other.InitializeAsync();
+        File.Move(FileName, FileName + ".old");
+        File.Move(FileName + ".other", FileName);
+        await Assert.ThrowsAsync<StorageException>(() => Db.CreateAsync(Profile));
+    }
+
+    [Fact]
+    public async Task IntegerOrderAndSum()
+    {
+        await Db.InitializeAsync();
+        var a = await Db.CreateAsync(Profile);
+        await Db.ExecuteAsync(new(a.Id), x =>
+        {
+            foreach (var n in new[] { 10m, -1m, 2m, .01m, .01m })
+                x.AddLimit(Limit(a.Id) with { Amount = n });
+            return true;
+        });
+        using var c = LocalDatabase.Open(FileName);
+        Assert.Equal(1102L, LocalDatabase.Scalar(c, "SELECT sum(Units) FROM Limits"));
+        Assert.Equal("-100,1,1,200,1000", LocalDatabase.Scalar(c, "SELECT group_concat(Units ORDER BY Units) FROM Limits"));
     }
 
     [Fact]
@@ -229,4 +272,3 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
         Mark("restore");
     }
 }
-

@@ -21,6 +21,20 @@ internal sealed partial class LocalDatabase(string path, string backups) : IData
 {
     private readonly SemaphoreSlim gate = new(1);
     private bool ready;
+    private string? installation;
+
+    private SqliteConnection OpenLive()
+    {
+        var db = Open(path);
+        try
+        {
+            if (Scalar(db, "SELECT IdentityKey FROM Installation WHERE Id=1") as string != installation ||
+                Scalar(db, "SELECT max(MigrationId) FROM __EFMigrationsHistory") as string != Policies.Id)
+                throw new StorageException("Database changed. Restart BookVault.");
+            return db;
+        }
+        catch { db.Dispose(); throw; }
+    }
 
     private async Task<T> Run<T>(Func<T> work, bool requireReady = true, CancellationToken token = default)
     {
@@ -91,7 +105,12 @@ internal sealed partial class LocalDatabase(string path, string backups) : IData
             Scalar(connection, "SELECT IdentityKey FROM Installation WHERE Id=1 AND Product='BookVault'") is not string key)
             throw new StorageException("Database integrity check failed.");
         if (versions.Length == 2)
+        {
             Scalar(connection, "SELECT CompanyId,Id,Currency,Precision,Units FROM Limits LIMIT 0");
+            if (Scalar(connection, "SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name='FixedOwner'") is not 1L ||
+                Scalar(connection, "SELECT count(*) FROM pragma_foreign_key_list('Limits')") is not 3L)
+                throw new StorageException("Company ownership constraints are missing.");
+        }
         using var db = Context(connection);
         _ = db.Set<CompanyRow>().IgnoreQueryFilters().Take(1).ToList();
         return new(key, versions.Last(), Convert.ToInt32(Scalar(connection, "SELECT count(*) FROM Companies")));
@@ -107,7 +126,13 @@ internal sealed partial class LocalDatabase(string path, string backups) : IData
             using var db = Context(connection);
             if (!exists || Inspect(connection, false).Schema != Policies.Id)
             {
-                if (exists) Snapshot(connection, BackupReason.BeforeMigration);
+                if (exists)
+                {
+                    if (Scalar(connection, "SELECT 1 FROM sqlite_schema WHERE name='__EFMigrationsLock'") != null &&
+                        Scalar(connection, "SELECT 1 FROM __EFMigrationsLock LIMIT 1") != null)
+                        throw new StorageException("Migration interrupted. Review the recovery copies before retrying.");
+                    Snapshot(connection, BackupReason.BeforeMigration);
+                }
                 db.Database.Migrate();
             }
             Inspect(connection);
@@ -115,20 +140,21 @@ internal sealed partial class LocalDatabase(string path, string backups) : IData
         if (!exists) File.Move(target, path);
         using var live = Open(path);
         var health = Inspect(live);
+        installation = health.Installation;
         ready = true;
         return health;
     }, false);
 
     public Task<DatabaseHealth> CheckAsync() => Run(() =>
     {
-        using var connection = Open(path);
+        using var connection = OpenLive();
         return Inspect(connection);
     });
 
     public Task<Company> CreateAsync(CompanyProfile profile) => Run(() =>
     {
         profile.Validate();
-        using var connection = Open(path);
+        using var connection = OpenLive();
         using var db = Context(connection);
         var now = DateTime.UtcNow;
         var row = new CompanyRow { Id = Guid.NewGuid(), Profile = profile, Created = now, Modified = now, Version = 1 };
@@ -140,7 +166,7 @@ internal sealed partial class LocalDatabase(string path, string backups) : IData
     public Task<T> ExecuteAsync<T>(CompanyContext context, Func<ICompanyOperation,T> operation,
         CancellationToken cancellation = default) => Run(() =>
     {
-        using var connection = Open(path);
+        using var connection = OpenLive();
         using var db = Context(connection, context.CompanyId);
         using var transaction = db.Database.BeginTransaction();
         var row = db.Set<CompanyRow>().SingleOrDefault() ?? throw new StorageException("Unknown company.");

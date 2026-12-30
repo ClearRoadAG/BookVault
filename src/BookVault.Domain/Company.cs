@@ -20,10 +20,14 @@ public sealed record Company(Guid Id, CompanyProfile Profile, DateTime CreatedUt
 
 public static class Money
 {
+    public static decimal Round(decimal amount, int scale) => scale is >= 0 and <= 8
+        ? decimal.Round(amount, scale, MidpointRounding.ToEven)
+        : throw new ArgumentOutOfRangeException(nameof(scale));
+
     public static long Encode(decimal amount, int scale)
     {
-        var rounded = decimal.Round(amount, scale, MidpointRounding.ToEven);
-        if (rounded != amount || scale > 8) throw new ArgumentException("Excess precision.");
+        var rounded = Round(amount, scale);
+        if (rounded != amount) throw new ArgumentException("Excess precision.");
         while (scale-- > 0) amount *= 10m;
         return checked((long)amount);
     }
