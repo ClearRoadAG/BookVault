@@ -32,6 +32,8 @@ internal sealed class VaultContext(DbContextOptions<VaultContext> options, Guid 
         var limit = model.Entity<LimitRow>();
         limit.ToTable("Limits");
         limit.HasKey(l => new { l.CompanyId, l.Id });
+        if (Database.IsSqlite()) limit.Property(l => l.Units).HasColumnType("INTEGER");
+        limit.HasIndex(l => new { l.CompanyId, l.Units }).HasDatabaseName("LimitAmounts");
         limit.HasQueryFilter(l => l.CompanyId == Owner);
         limit.HasOne<CompanyRow>().WithMany().HasForeignKey(l => l.CompanyId).OnDelete(DeleteBehavior.Restrict);
     }
@@ -77,3 +79,4 @@ internal sealed class Policies : Migration
         """);
     protected override void Down(MigrationBuilder migration) => migration.Sql("DROP TABLE Limits");
 }
+
