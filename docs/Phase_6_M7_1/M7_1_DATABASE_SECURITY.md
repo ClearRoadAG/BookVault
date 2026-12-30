@@ -1,0 +1,12 @@
+# Database and file security
+**Insufficient for real financial records under the present deployment model.** Application permissions are a boundary inside BookVault. Ordinary SQLite, JSON manifests and report files remain readable with file access. An unlocked profile, local administrator or process running with the same rights can bypass those checks. No hostile administrator resistance is claimed.
+
+| Surface | Current behaviour | Deployment decision still needed |
+|---|---|---|
+| Vault, WAL, shared memory and rollback journal | Local path and lease, SQLite constraints and full sync. No application encryption | Restrict directory inheritance to intended Windows principals. Verify effective ACLs including backup operators. Protect underlying volumes and recovery keys |
+| Backup, pre-upgrade copies, partial and restore staging | Full contents including identity digests. Adjacent SHA-256 catches accidental changes. Crash leftovers possible | Restrict both directories and removable media. Retain offline generations, separate trusted digest and offline key escrow. Test independent restore |
+| Bank CSV, history imports, preview | Pasted bank rows in process. ImportService reads bounded source and stages content in SQLite. No extra plaintext temporary import file identified in this path | Protect originals, clipboard, staging, temp folders and external application copies |
+| CSV, PDF, print | User-selected destinations, ordinary bytes and Windows print spool | Restrict export folders, printer access, retention and disposal. Check downstream copies separately |
+| Credentials and diagnostics | Salted Argon2id verifier, rotating stamps, process ticket. Desktop logger writes fixed event codes, severity and UTC | Protect account and memory, restrict logs, keep secrets out of crash dumps and support bundles |
+
+[Microsoft BitLocker](https://learn.microsoft.com/en-us/windows/security/operating-system-security/data-protection/bitlocker/) covers offline volume theft. A copy transferred to an unprotected disk loses that boundary. Evaluate encrypted removable volumes and independently recoverable keys before external transport. [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) in user scope suits future local secrets but typically binds decryption to the same identity and computer. It cannot be the sole dependency for portable recovery. Machine scope broadens access. Keep password verification one-way. No custom encryption, policy changes, key generation or installation performed.
