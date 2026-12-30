@@ -1,0 +1,40 @@
+using BookVault.Application;
+using BookVault.Infrastructure;
+using System.IO;
+using static BookVault.Application.Work;
+
+public class RevisionTrial
+{
+    [Fact]
+    public async Task RehearsePair()
+    {
+        var stage = Environment.GetEnvironmentVariable("BV_STAGE");
+        var secret = Environment.GetEnvironmentVariable("BV_SYNTHETIC")!;
+        var root = Environment.GetEnvironmentVariable("BV_TRIAL")!;
+        var db = new LocalDatabase(Path.Combine(root, stage == "rollback" ? "rollback.db" : "trial.db"), root);
+        var backup = Path.Combine(root, "cutoff");
+        if (stage == "rollback")
+        {
+            var pair = File.ReadAllLines(backup);
+            await db.RestoreAsync(pair[0], pair[1]);
+        }
+        await db.InitializeAsync();
+        if (stage == "seed")
+            await db.Setup("owner", "Owner", secret, new("Test", null, "US", "USD", 2, "UTC", 1, 1));
+        Assert.True(await db.Login("owner", secret));
+        var id = (await db.Current())!.Company;
+        var day = new DateOnly(2026, 1, 1);
+        if (stage == "seed")
+        {
+            await db.Append(id, 0, new(Account, "A", day, "Cash", "Asset", "Bank"));
+            await db.Append(id, 1, new(Account, "B", day, "Fees", "Income", "Service"));
+            await db.Append(id, 2, new(Journal, "J", day, "Test", Account:"A", Offset:"B", Amount:3.57m));
+            var file = await db.BackupAsync(BackupReason.BeforeUpgrade);
+            File.WriteAllLines(backup, new[] {file, (await db.VerifyAsync(file)).Sha256});
+        }
+        var book = await db.Book(id);
+        Assert.Equal(3, book.Revision);
+        Assert.Equal(3.57m, book.Report(Statement.TrialBalance, default, day)[^1].Debit);
+        Assert.Empty(await db.Diagnose(id));
+    }
+}
