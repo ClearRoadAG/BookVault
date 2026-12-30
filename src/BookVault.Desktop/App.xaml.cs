@@ -62,7 +62,8 @@ public partial class App : System.Windows.Application
             host.Start();
             MainWindow = host.Services.GetRequiredService<MainWindow>();
             MainWindow.Show();
-            var startup = ((MainWindow)MainWindow).StartAsync(host.Services.GetRequiredService<IDatabase>());
+            var startup = ((MainWindow)MainWindow).StartAsync(host.Services.GetRequiredService<IDatabase>(),
+                e.Args.Contains("--recover", StringComparer.OrdinalIgnoreCase));
             bool closing = false;
             MainWindow.Closing += async (_, args) =>
             {

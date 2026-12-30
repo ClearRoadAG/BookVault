@@ -1,0 +1,18 @@
+<UserControl x:Class="BookVault.Desktop.RecoveryPanel"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="{DynamicResource Ink}">
+ <ScrollViewer VerticalScrollBarVisibility="Auto">
+  <StackPanel MaxWidth="560" Margin="32">
+   <TextBlock FontSize="24" FontWeight="SemiBold" Text="Recover BookVault"/>
+   <TextBlock Margin="0,12" TextWrapping="Wrap" Text="Only for an empty profile. Restore all companies and local accounts from a trusted local .db file with its .db.json alongside. Close to cancel before recovery."/>
+   <StackPanel x:Name="Inputs">
+    <Button Content="_Choose backup…" Click="Choose" Padding="10"/>
+    <TextBlock x:Name="Selection" TextWrapping="Wrap" Margin="0,8"/>
+    <Label Target="{Binding ElementName=Digest}" Foreground="{DynamicResource Ink}" Content="Independent _SHA-256 digest"/>
+    <TextBox x:Name="Digest" Padding="8" TextWrapping="Wrap" Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}"/>
+    <Button Content="_Recover all companies" Click="Recover" Margin="0,16" Padding="10"/>
+   </StackPanel>
+   <TextBlock x:Name="Result" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+  </StackPanel>
+ </ScrollViewer>
+</UserControl>

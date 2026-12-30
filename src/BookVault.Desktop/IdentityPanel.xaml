@@ -37,6 +37,8 @@
       <TextBlock Text="Company" Margin="0,18,0,0"/>
       <ComboBox x:Name="Companies" DisplayMemberPath="Name" SelectedValuePath="Id" AutomationProperties.Name="Company"/>
       <Button x:Name="Switch" Content="Open selected company" Click="Run"/>
+      <Button x:Name="Backup" Content="Create verified _backup of all companies" Visibility="Collapsed" Click="Run"/>
+      <TextBox x:Name="Receipt" IsReadOnly="True" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.Name="Backup receipt"/>
       <Expander x:Name="NewCompany" Header="Create company" Margin="0,15" Foreground="{DynamicResource Ink}">
        <StackPanel><TextBlock Text="Company name (USD or CAD · UTC)"/><CheckBox Foreground="{DynamicResource Ink}" x:Name="Canadian" Content="Canada · CAD"/><TextBox x:Name="CompanyName" AutomationProperties.Name="Company name"/>
         <Button x:Name="AddCompany" Content="Create and open" Click="Run"/></StackPanel>

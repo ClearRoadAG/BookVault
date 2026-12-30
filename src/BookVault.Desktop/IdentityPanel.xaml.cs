@@ -9,6 +9,8 @@ public partial class IdentityPanel : UserControl
 {
     private IdentityViewModel Model => (IdentityViewModel)DataContext;
     public event Action<bool>? ShowShell;
+    internal ShellViewModel? Shell { get; set; }
+    internal IDatabase? Database { get; set; }
     internal bool Busy => !Form.IsEnabled;
     public IdentityPanel()
     {
@@ -32,6 +34,9 @@ public partial class IdentityPanel : UserControl
         Who.Text = ""; Enabled.IsChecked = Active.IsChecked = false;
         foreach (CheckBox box in Grants.Children) box.IsChecked = false;
         var s = Model.Session;
+        Receipt.Clear();
+        Receipt.Visibility = Visibility.Collapsed;
+        Backup.Visibility = Visible(s?.Owner == true && Database != null);
         Entry.Visibility = Visible(s == null);
         Account.Visibility = Visible(s != null);
         Heading.Text = Model.Setup ? "Set up your administrator" : "Welcome back";
@@ -83,6 +88,30 @@ public partial class IdentityPanel : UserControl
         Notice.Text = "Working…";
         try
         {
+            if (sender == Backup)
+            {
+                Receipt.Clear();
+                Receipt.Visibility = Visibility.Collapsed;
+                try
+                {
+                    if (Model.Session?.Owner != true || Database == null) throw new InvalidOperationException();
+                    var file = await Database.BackupAsync();
+                    var info = await Database.VerifyAsync(file);
+                    await Model.Refresh();
+                    if (Model.Session?.Owner != true)
+                    {
+                        await Render();
+                        ShowShell?.Invoke(false);
+                        throw new InvalidOperationException();
+                    }
+                    Shell?.MaintenanceEvent(false, true);
+                    Receipt.Text = $"{file}\n{info.Utc:u}\nSHA-256  {info.Sha256}";
+                    Receipt.Visibility = Visibility.Visible;
+                    Notice.Text = "Verified. Protect the .db and .db.json together. Keep the digest separately.";
+                }
+                catch { Shell?.MaintenanceEvent(false, false); Notice.Text = "Backup unconfirmed. Check owner access and local backup storage."; }
+                return;
+            }
             var c = Model.Company;
             Guid RoleId() => Assignment.SelectedValue is Guid id ? id : throw new ArgumentException("Select an active role.");
             Guid UserId() => Members.SelectedItem is Member m && Username.Text == m.Login ? m.Id : throw new ArgumentException("Select the matching account.");

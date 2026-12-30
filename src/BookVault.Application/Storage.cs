@@ -30,6 +30,7 @@ public interface IDatabase
     Task<DatabaseHealth> CheckAsync();
     Task<string> BackupAsync(BackupReason reason = BackupReason.Manual);
     Task<BackupInfo> VerifyAsync(string file);
+    Task<DatabaseHealth> RecoverFreshAsync(string file, string expectedSha256);
     Task<DatabaseHealth> RestoreAsync(string file, string expectedSha256);
 }
 

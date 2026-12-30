@@ -97,7 +97,13 @@ internal sealed partial class LocalDatabase
 
     private static string[] Owners(SqliteConnection db) => Rows(db, "SELECT Id FROM Companies ORDER BY Id");
 
-    public Task<DatabaseHealth> RestoreAsync(string file, string expectedSha256) => Run(() =>
+    public Task<DatabaseHealth> RestoreAsync(string file, string expectedSha256) =>
+        RestoreCore(file, expectedSha256, false);
+
+    public Task<DatabaseHealth> RecoverFreshAsync(string file, string expectedSha256) =>
+        RestoreCore(file, expectedSha256.Trim().ToUpperInvariant(), true);
+
+    private Task<DatabaseHealth> RestoreCore(string file, string expectedSha256, bool freshOnly) => Run(() =>
     {
         if (file.EndsWith(".partial", StringComparison.OrdinalIgnoreCase))
             throw new StorageException("Incomplete backup.");
@@ -129,15 +135,17 @@ internal sealed partial class LocalDatabase
             if (!originalOwners.SequenceEqual(Owners(source)))
                 throw new StorageException("Recovery copy validation failed.");
             ValidateProjections(source);
-            return Install(source, expected);
+            return Install(source, expected, freshOnly);
         }
         finally { File.Delete(staged); }
     }, false);
 
-    private DatabaseHealth Install(SqliteConnection source, DatabaseHealth expected)
+    private DatabaseHealth Install(SqliteConnection source, DatabaseHealth expected, bool freshOnly)
     {
         var owners = Owners(source);
         bool exists = File.Exists(path);
+        if (freshOnly && (exists || ready))
+            throw new StorageException("Recovery requires an empty profile.");
         if (exists)
         {
             using var current = Open(path);

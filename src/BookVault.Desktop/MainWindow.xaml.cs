@@ -11,8 +11,15 @@ public partial class MainWindow : Window
     private readonly IdentityViewModel identity;
     private bool activity, checking;
     private ShellViewModel Shell => (ShellViewModel)DataContext;
-    public async Task StartAsync(IDatabase db)
+    public async Task StartAsync(IDatabase db, bool recover = false)
     {
+        if (recover)
+        {
+            Gate.Content = new RecoveryPanel(db, Shell);
+            return;
+        }
+        panel.Database = db;
+        panel.Shell = Shell;
         books=db as IBooks; imports=db as IImports;
         sales=db as IReferenceSales;
         await Shell.InitializeAsync(db);

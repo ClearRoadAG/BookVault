@@ -16,7 +16,7 @@ internal sealed class EventLogProvider(string folder, string? category = null) :
     {
         if ((category == typeof(App).FullName && id.Id is 1 or 5 && level == LogLevel.Information) ||
             (category == typeof(ShellViewModel).FullName && (id.Id, level) is
-                (2, LogLevel.Warning) or (7, LogLevel.Information) or (8, LogLevel.Error)))
+                (2, LogLevel.Warning) or (7, LogLevel.Information) or (8 or 10 or 12, LogLevel.Error) or (9 or 11, LogLevel.Information)))
             Write(folder, id.Id);
     }
 
@@ -24,7 +24,7 @@ internal sealed class EventLogProvider(string folder, string? category = null) :
     internal static void Write(string directory, int code)
     {
         if (!Path.IsPathFullyQualified(directory)) return;
-        var severity = code switch { 1 or 5 or 7 => LogLevel.Information, 2 or 4 => LogLevel.Warning, _ => LogLevel.Error };
+        var severity = code switch { 1 or 5 or 7 or 9 or 11 => LogLevel.Information, 2 or 4 => LogLevel.Warning, _ => LogLevel.Error };
         try
         {
             lock (Gate)

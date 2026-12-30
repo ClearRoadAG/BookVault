@@ -58,6 +58,14 @@ public sealed class ShellViewModel(NavigationService navigation, PreferenceServi
         return restored;
     }
 
+    internal void MaintenanceEvent(bool recovery, bool success)
+    {
+        if (success)
+            logger.LogInformation(new EventId(recovery ? 11 : 9), "Maintenance completed");
+        else
+            logger.LogError(new EventId(recovery ? 12 : 10), "Maintenance unconfirmed");
+    }
+
     public bool Dark
     {
         get => preferences.Current.Theme == Theme.Dark;
