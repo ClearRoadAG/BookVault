@@ -22,7 +22,7 @@ internal sealed partial class LocalDatabase
         using var c = Open(":memory:", SqliteOpenMode.ReadWriteCreate);
         using var context = Context(c);
         var result = new Dictionary<string, string[]>();
-        foreach (var id in new[] { Foundation.Id, Policies.Id, Integrity.Id, IdentityMigration.Id, ImportMigration.Id })
+        foreach (var id in new[] { Foundation.Id, Policies.Id, Integrity.Id, IdentityMigration.Id, ImportMigration.Id, ReferenceMigration.Id })
         {
             context.GetService<IMigrator>().Migrate(id);
             result.Add(id, Rows(c, Catalog));
@@ -34,10 +34,10 @@ internal sealed partial class LocalDatabase
     {
         var catalog = Rows(c, Catalog, transaction);
         var version = Expected.Value.FirstOrDefault(pair => catalog.SequenceEqual(pair.Value)).Key;
-        if (version == null || latest && version != ImportMigration.Id)
+        if (version == null || latest && version != ReferenceMigration.Id)
             throw new StorageException("Incompatible database definitions. Preserve the file for review.");
         var history = Rows(c, "SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId", transaction);
-        if (history.Any(id => string.CompareOrdinal(id, ImportMigration.Id) > 0))
+        if (history.Any(id => string.CompareOrdinal(id, ReferenceMigration.Id) > 0))
             throw new StorageException("Newer database version. Check for an application update.");
         if (!history.SequenceEqual(Expected.Value.Keys.Where(id => string.CompareOrdinal(id, version) <= 0)))
             throw new StorageException("Unsupported migration history.");
@@ -57,7 +57,7 @@ internal sealed partial class LocalDatabase
             throw new StorageException($"Unsupported currency scale in {unsupported} company profiles. Review before migration.");
         if (version != Foundation.Id && Scalar(c, "SELECT 1 FROM Limits WHERE typeof(Units)<>'integer' LIMIT 1") != null)
             throw new StorageException("Invalid financial storage.");
-        if ((version == Integrity.Id || version == IdentityMigration.Id || version == ImportMigration.Id) && Scalar(c, """
+        if ((version == Integrity.Id || version == IdentityMigration.Id || version is ImportMigration.Id or ReferenceMigration.Id) && Scalar(c, """
             SELECT 1 FROM Limits l WHERE NOT EXISTS
               (SELECT 1 FROM LimitOwners o WHERE o.Id=l.Id AND o.CompanyId=l.CompanyId) LIMIT 1
             """) != null)
@@ -99,9 +99,9 @@ internal sealed partial class LocalDatabase
             }
         }
         Append($"{companies}/{limits}/{total}");
-        if(version==ImportMigration.Id)
+        if(version is ImportMigration.Id or ReferenceMigration.Id)
         {
-            foreach(var table in new[]{"Profiles","Imports","Historical"})
+            foreach(var table in new[]{"Profiles","Imports","Historical"}.Concat(version == ReferenceMigration.Id ? ["ReferenceEvents"] : Array.Empty<string>()))
             {
                 cmd.CommandText=$"SELECT * FROM {table} ORDER BY rowid";
                 using var reader=cmd.ExecuteReader();
@@ -122,7 +122,7 @@ internal sealed partial class LocalDatabase
         var before = Fingerprint(c, version);
         using var context = Context(c);
         context.Database.Migrate();
-        if (Inspect(c).Schema != ImportMigration.Id || Fingerprint(c, ImportMigration.Id) != before)
+        if (Inspect(c).Schema != ReferenceMigration.Id || Fingerprint(c, ReferenceMigration.Id) != before)
             throw new StorageException("Migration verification failed. Retain the pre-migration backup.");
     }
 }

@@ -19,7 +19,7 @@ public static class Persistence
             .AddSingleton<IAccess>(s => s.GetRequiredService<LocalDatabase>())
             .AddSingleton<IAccounts>(s => s.GetRequiredService<LocalDatabase>())
             .AddSingleton<IDatabase>(s => s.GetRequiredService<LocalDatabase>())
-            .AddSingleton<IImports>(s => s.GetRequiredService<LocalDatabase>()).AddSingleton<ICompanies>(s => s.GetRequiredService<LocalDatabase>());
+            .AddSingleton<IReferenceSales>(s => s.GetRequiredService<LocalDatabase>()).AddSingleton<IImports>(s => s.GetRequiredService<LocalDatabase>()).AddSingleton<ICompanies>(s => s.GetRequiredService<LocalDatabase>());
     }
 }
 
@@ -36,7 +36,7 @@ internal sealed partial class LocalDatabase(string path, string backups, IPasswo
         {
             ValidateSchema(db, true);
             if (Scalar(db, "SELECT IdentityKey FROM Installation WHERE Id=1") as string != installation ||
-                Scalar(db, "SELECT max(MigrationId) FROM __EFMigrationsHistory") as string != ImportMigration.Id)
+                Scalar(db, "SELECT max(MigrationId) FROM __EFMigrationsHistory") as string != ReferenceMigration.Id)
                 throw new StorageException("Database changed. Restart BookVault.");
             return db;
         }
@@ -132,7 +132,7 @@ internal sealed partial class LocalDatabase(string path, string backups, IPasswo
         using (var connection = Open(target, exists ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadWriteCreate))
         {
             using var db = Context(connection);
-            if (!exists || Inspect(connection, false).Schema != ImportMigration.Id)
+            if (!exists || Inspect(connection, false).Schema != ReferenceMigration.Id)
             {
                 if (exists)
                 {
