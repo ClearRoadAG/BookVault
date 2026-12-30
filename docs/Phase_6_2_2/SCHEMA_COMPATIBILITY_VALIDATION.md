@@ -1,0 +1,9 @@
+# Compatibility gates
+
+3ce8602, 26c8986 and 29f03b1 introduce Validation.cs. The shipped migrations generate reference catalogues once on a disposable SQLite connection. Only this DDL reference uses :memory:. All workload and regression databases are files. Exact ordered type, name, owning table and SQL from sqlite_schema cover STRICT, nullability, checks, keys, implicit and explicit indexes, ordered FK actions and trigger bodies. SQLite optimizer statistics are excluded. Even harmless DDL spelling changes can require review. Pin and retest provider upgrades.
+
+Foundation and Policies require the corresponding complete history and a verified upgrade. Integrity requires all three IDs. An unrecognized later ID on a known catalogue reports a newer version. Unknown definitions, including future DDL, are rejected as incompatible before trusting history. SQLite errors 11 and 26 report damaged or unreadable storage. Integrity and foreign_key checks, installation identity, currency scales, storage classes and current bindings are inspected on initialization and recovery. Every live open validates catalogue and history. Creation and scoped transactions repeat validation under the write transaction.
+
+ShellViewModel displays controlled storage diagnostics. ShellTests.StorageStatus exercised current, v2, missing trigger, invalid file, interrupted migration lock, unsupported USD/8 and missing restoration file. The restore method was exercised through the view model. M2 has no interactive restore wizard. No navigation or layout changes were made. Fixed event codes avoid logging payloads.
+
+See final-tests.log for missing index, future history, missing or inert trigger, changed FK delete action and REAL, including rehashed backups. OriginalPoliciesDriftRejectedBeforeUpgrade checked byte-identical v2 rejection for each original defect.
