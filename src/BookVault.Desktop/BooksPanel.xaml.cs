@@ -45,6 +45,25 @@ public partial class BooksPanel : UserControl
         if(page.Title=="Reports") Fields.Visibility=Tools.Visibility=Visibility.Collapsed;
         Loaded+=Run;
     }
+    async void Check(object sender,RoutedEventArgs args)
+    {
+        IsEnabled=false;
+        try
+        {
+            var errors=await service.Diagnose(company);
+            Status.Text=errors.Length==0?"No discrepancies found.":$"{errors.Length} discrepancies · "+string.Join(", ",errors.Take(10));
+        }
+        catch(Exception ex){ Error(ex); }
+        finally { IsEnabled=true; }
+    }
+    async void Rebuild(object sender,RoutedEventArgs args)
+    {
+        if(MessageBox.Show($"Replace derived totals for {name} from ledger?","BookVault",MessageBoxButton.YesNo)!=MessageBoxResult.Yes) return;
+        IsEnabled=false;
+        try { await service.Rebuild(company); Status.Text="Totals rebuilt. Run integrity check."; }
+        catch(Exception ex){ Error(ex); }
+        finally { IsEnabled=true; }
+    }
     async void Run(object sender,RoutedEventArgs args)=>await Refresh(null);
     async Task Refresh(Command? command)
     {
@@ -58,7 +77,13 @@ public partial class BooksPanel : UserControl
             var code=report is Statement.PartyStatement or Statement.AccountTransactions?Code.Text.Trim():"";
             if(code=="" && report is Statement.PartyStatement or Statement.AccountTransactions)
                 throw new ArgumentException("Enter an account or party number beside the dates.");
-            data=await service.Book(company,data.Revision,command);
+            if(command is null) data=await service.Book(company);
+            else
+            {
+                var saved=await service.Append(company,data.Revision,command);
+                command=saved.Input;
+                data=data with { Events=[..data.Events,saved] };
+            }
             var snapshot=data;
             var rows=await Task.Run(()=>snapshot.Report(report,from,to,code));
             data=snapshot;
@@ -67,6 +92,8 @@ public partial class BooksPanel : UserControl
             Grid.ItemsSource=rows;
             Search.Clear();
             Status.Text=$"Synthetic books · Revision {data.Revision} · {rows.Length} rows";
+            if(data.ProjectionIssues.Length!=0)
+                Status.Text+=" | Derived balances differ. Run integrity check before continuing.";
             Notice.Text=command==null?"":$"Saved {command.Action} {command.Number}";
             if(command!=null || inputs.Count==0 || !initialised) Render(null);
             initialised=true;
@@ -115,9 +142,27 @@ public partial class BooksPanel : UserControl
         }
         void Box(string key,string? label=null,string? value=null)=>Add(key,new TextBox{Text=value??typeof(Command).GetProperty(key)?.GetValue(c??new Command(op,"",default))?.ToString()??"",MaxWidth=260},label);
         void Choice(string key,string[] choices,string? value=null)=>Add(key,new ComboBox{ItemsSource=choices,SelectedItem=value??choices.FirstOrDefault()});
-        Box("Number",op is Approve or Post?"Document number":"Number");
+        Box("Number",op is Approve or Post?"Document number":op is Invoice or Bill or Payment or Credit or Journal or Customer or Vendor or CompleteBank?"Number (blank for auto)":"Number");
         Add("Date",new DatePicker{SelectedDate=DateTime.Today},op==Close?"Close through":"Date");
         if(op is Account or Customer or Vendor or Reverse or Journal or Opening) Box("Name",op is Reverse or Journal or Opening?"Reason / memo":"Name");
+        if(op==Series)
+        {
+            Choice("Class",["Invoice","Credit","Bill","Payment","Journal","CompleteBank","Customer","Vendor"]);
+            Box("Name","Prefix");
+        }
+        if(op==Bank) { Box("Account","Asset account"); Box("Name","Bank name"); }
+        if(op==ImportBank)
+        {
+            Box("Account","Bank asset"); Box("Limit","Opening balance"); Box("Amount","Closing balance");
+            Add("csv",new TextBox{AcceptsReturn=true,Height=85,Width=280,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},"Paste CSV · id,date,amount");
+        }
+        if(op is MatchBank or CompleteBank) Box("Reference","Statement number");
+        if(op==UndoMatch) { Box("Reference","Match number"); Box("Name","Reason"); }
+        if(op==MatchBank)
+        {
+            Box("Parent","Statement line ID"); Box("Offset","Posting (blank for exact)");
+            Box("Amount","Signed amount (0 for remainder)","0");
+        }
         if(op==Account)
         {
             Choice("Class",["Asset","Liability","Equity","Income","Expense"],c?.Class);
@@ -126,10 +171,18 @@ public partial class BooksPanel : UserControl
         if(op is Customer or Vendor)
         {
             Box("Contacts","Contacts (separate with ;)"); Box("Billing"); Box("ShippingOrPayment",op==Customer?"Shipping":"Payment address");
+            foreach(var (key,address) in new[]{("Billing",c?.BillTo),("Shipping",c?.ShipTo)})
+            {
+                foreach(var prop in typeof(Address).GetProperties())
+                    Box(key+prop.Name,key+" "+prop.Name,prop.GetValue(address??new Address("","","","",""))?.ToString());
+            }
+            Add("people",new TextBox{AcceptsReturn=true,Width=300,Height=75,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+                Text=string.Join(Environment.NewLine,(c?.People??[]).Select(x=>$"{x.Name}|{x.Email}|{x.Phone}|{x.Preference}"))},"Name|Email|Phone|Email, Phone or None (one per line)");
             Box("Registration","Tax registration"); Box("Terms","Terms in days");
             if(op==Customer) Box("Limit","Credit limit (0 unlimited)",(c?.Limit??0).ToString(CultureInfo.InvariantCulture));
         }
         if(op is Account or Customer or Vendor) Add("Inactive",new CheckBox{IsChecked=c?.Inactive??false});
+        if(op is Tax or Invoice or Bill) Choice("Province",["","AB","BC","MB","NB","NL","NS","NT","NU","ON","PE","QC","SK","YT"]);
         if(op==Tax) Choice("Class",["GST","HST","PST"]);
         if(op is Invoice or Bill)
         {
@@ -167,6 +220,15 @@ public partial class BooksPanel : UserControl
                 TextOf("Registration"),inputs.ContainsKey("Terms")?int.Parse(TextOf("Terms")):0,Amount("Limit"),TextOf("Party"),Date("Due"),
                 TextOf("Reference"),TextOf("Account"),TextOf("Offset"),Amount("Amount"),
                 lines?.ItemsSource.Cast<Line>().Select(l=>new Item(l.Description,l.Account,Number(l.Quantity),Number(l.Price),Number(l.Discount),l.Taxes,l.Inclusive)).ToArray());
+            Address? Place(string key)=>TextOf(key+"Street")+TextOf(key+"City")+TextOf(key+"Region")+TextOf(key+"Postal")+TextOf(key+"Country")==""?null:
+                new(TextOf(key+"Street"),TextOf(key+"City"),TextOf(key+"Region"),TextOf(key+"Postal"),TextOf(key+"Country"));
+            if(c.Action is Customer or Vendor)
+                c=c with { BillTo=Place("Billing"),ShipTo=Place("Shipping"),
+                    People=TextOf("people").Split('\n',StringSplitOptions.RemoveEmptyEntries).Select(row=>
+                        row.Split('|',StringSplitOptions.TrimEntries) is [var person,var email,var phone,var pref]?
+                        new Contact(person,email,phone,pref):throw new FormatException("Use four contact fields.")).ToArray() };
+            c=c with {Province=TextOf("Province")};
+            if(c.Action==ImportBank) c=c with {Rows=Clearing.ParseRows(TextOf("csv"))};
             var original=c.Action==Reverse?c.Reference:c.Number;
             var source=data.Events.FirstOrDefault(e=>e.Input.Number==original && e.Legs.Length>0);
             var amount=c.Action is Approve or Post or Reverse?source?.Total:c.Amount;

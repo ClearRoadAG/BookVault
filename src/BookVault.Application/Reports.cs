@@ -1,7 +1,7 @@
 namespace BookVault.Application;
 
 public enum Statement { TrialBalance, ProfitAndLoss, BalanceSheet, GeneralLedger, AccountTransactions,
-    Receivables, Payables, CustomerBalances, VendorBalances, PartyStatement, History, Chart, Customers, Vendors, Taxes }
+    Receivables, Payables, CustomerBalances, VendorBalances, PartyStatement, History, Chart, Customers, Vendors, Taxes, TaxSummary, Unmatched, Reconciliations, PossibleDuplicates }
 public record Figure(string Code,string Description, decimal Opening=0,decimal Debit=0,decimal Credit=0,
     decimal Balance=0,string Source="",DateOnly? Date=null,string Document="");
 
@@ -12,6 +12,12 @@ public static class Reports
         if(from>to) throw new ArgumentException("Start must precede end.");
         var result=new List<Figure>();
         var h=books.Events.Where(e=>e.Input.Date<=to).ToArray();
+        if(report==Statement.Unmatched) return Clearing.Outstanding(h);
+        if(report==Statement.Reconciliations) return h.Where(e=>e.Input.Action is Work.Bank or Work.ImportBank or Work.MatchBank or Work.CompleteBank or Work.UndoMatch && e.Input.Date>=from)
+            .Select(e=>new Figure(e.Input.Account,$"{e.Input.Action} {e.Input.Name} {e.Input.Reference} {e.Input.Parent} {e.Input.Offset}",Balance:e.Total,Source:e.Input.Number,Date:e.Input.Date)).ToArray();
+        if(report==Statement.PossibleDuplicates) return books.Masters(Work.Customer).Concat(books.Masters(Work.Vendor))
+            .GroupBy(x=>x.Name.Trim(),StringComparer.OrdinalIgnoreCase).Where(g=>g.Count()>1)
+            .SelectMany(g=>g.Select(x=>new Figure(x.Number,x.Action+" "+x.Name))).ToArray();
         var posted=h.Where(e=>e.Legs.Length>0 && e.Input.Action is not (Work.Invoice or Work.Bill))
             .OrderBy(e=>e.Input.Date).ToArray();
         var ledger=posted.SelectMany(e=>e.Legs.Select(l=>(e,l))).ToLookup(x=>x.l.Account);
@@ -32,9 +38,14 @@ public static class Reports
         if(report==Statement.History)
             return h.Where(e=>e.Input.Date>=from).Reverse().Select(e=>new Figure(e.Input.Number,
                 $"{e.Input.Action} {e.Party} {e.Input.Reference}",Balance:e.Total,Source:e.Input.Number,Date:e.Input.Date,Document:e.Document)).ToArray();
-        if(report==Statement.Taxes)
+        if(report is Statement.Taxes or Statement.TaxSummary)
         {
             var sales=h.Where(e=>e.Input.Action==Work.Invoice).Select(e=>e.Document).ToHashSet();
+            if(report==Statement.TaxSummary)
+                return posted.Where(e=>e.Input.Date>=from)
+                    .SelectMany(e=>e.Taxes.Select(t=>(Sale:sales.Contains(e.Document),Tax:t)))
+                    .GroupBy(x=>(x.Sale,x.Tax.Code,x.Tax.Class,x.Tax.Percent))
+                    .Select(g=>new Figure(g.Key.Code,$"{(g.Key.Sale?"Output":"Purchase")} {g.Key.Class} {g.Key.Percent}%",Balance:g.Sum(x=>x.Tax.Value))).ToArray();
             return posted.Where(e=>e.Input.Date>=from).SelectMany(e=>e.Taxes.Select(t=>new Figure(t.Code,
                 $"{(sales.Contains(e.Document)?"Output":"Purchase")} · {t.Class} {t.Percent}% · {e.Party}",Balance:t.Value,Source:e.Input.Number,Date:e.Input.Date,Document:e.Document))).ToArray();
         }
@@ -47,7 +58,8 @@ public static class Reports
             var byParty=posted.Where(e=>e.DueChange!=0).ToLookup(e=>e.Party);
             foreach(var p in parties)
             {
-                var label=p.Name+(p.Inactive?" (inactive)":"");
+                var label=p.Name+(report is Statement.Customers or Statement.Vendors?
+                    $" {p.Registration} {p.Billing} {p.ShippingOrPayment} {p.Contacts} {p.BillTo} {p.ShipTo} {string.Join(" ",(p.People??[]).Select(x=>x.ToString()))}".TrimEnd():"")+(p.Inactive?" (inactive)":"");
                 if(report is Statement.Receivables or Statement.Payables)
                 {
                     foreach(var g in byParty[p.Number].GroupBy(e=>e.Document))

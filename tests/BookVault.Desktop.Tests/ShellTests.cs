@@ -148,6 +148,33 @@ public class ShellTests
                         Assert.Contains("Revision 0",((TextBlock)books.FindName("Status")).Text);
                         Assert.Contains("Alpha",((TextBlock)books.FindName("Caption")).Text);
                         Assert.NotNull(((DataGrid)books.FindName("Grid")).ItemsSource);
+                        if(page.Title=="Accounting")
+                        {
+                            var op=(ComboBox)books.FindName("Kind");
+                            var original=op.SelectedItem;
+                            foreach(var operation in new[]{Work.Customer,Work.ImportBank,Work.MatchBank,Work.Series})
+                            {
+                                op.SelectedItem=operation;
+                                window.UpdateLayout();
+                                var fields=(WrapPanel)books.FindName("Fields");
+                                foreach(var input in fields.Children.OfType<StackPanel>().SelectMany(p=>p.Children.OfType<Control>()))
+                                {
+                                    Assert.True(input.IsTabStop && input.Focusable ||
+                                        Children(input).OfType<Control>().Any(x=>x.IsTabStop && x.Focusable && x.IsVisible),
+                                        $"{operation} {input.GetType().Name} has no keyboard target");
+                                    Assert.False(string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(input)));
+                                }
+                                foreach(var factor in new[]{1d,1.25,1.5,2})
+                                {
+                                    fields.LayoutTransform=new ScaleTransform(factor,factor);
+                                    window.UpdateLayout();
+                                    Assert.True(fields.ActualHeight>0 && fields.ActualWidth>0);
+                                    Assert.All(fields.Children.OfType<StackPanel>(),child=>Assert.True(child.ActualWidth>0));
+                                }
+                                fields.LayoutTransform=Transform.Identity;
+                            }
+                            op.SelectedItem=original;
+                        }
                     }
                     if (page.Title == "Sales")
                     {
@@ -220,7 +247,7 @@ public class ShellTests
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(180)));
+        Assert.True(thread.Join(TimeSpan.FromSeconds(Environment.GetEnvironmentVariable("BV_EXTENDED")=="1"?900:180)));
         Assert.Null(failure);
     }
 

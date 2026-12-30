@@ -94,7 +94,7 @@ public sealed partial class IdentityTests
             await context.Database.ExecuteSqlRawAsync("INSERT INTO Profiles SELECT Id,'fixture','{{}}' FROM Companies");
         }
         var db = Open();
-        Assert.Equal(BooksMigration.Id,(await db.InitializeAsync()).Schema);
+        Assert.Equal(ScaleMigration.Id,(await db.InitializeAsync()).Schema);
         var file = Assert.Single(System.IO.Directory.GetFiles(root.FullName,"*BeforeMigration*.db"));
         Assert.Equal(ImportMigration.Id,(await db.VerifyAsync(file)).Health.Schema);
         using var connection = LocalDatabase.Open(FileName);

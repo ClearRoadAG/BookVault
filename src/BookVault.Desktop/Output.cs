@@ -15,7 +15,7 @@ internal static class Output
         var p=draft.PartySnapshot!;
         var text=new StringBuilder().AppendLine(company).AppendLine($"Invoice {number}   {books.Currency}")
             .AppendLine($"Issued {d.Date:yyyy-MM-dd}   Due {d.Due:yyyy-MM-dd}").AppendLine($"{p.Number}  {p.Name}")
-            .AppendLine(p.Billing).AppendLine(p.Registration).AppendLine();
+            .AppendLine(p.BillTo is Address b?$"{b.Street}, {b.City}, {b.Region} {b.Postal}, {b.Country}":p.Billing).AppendLine(p.Registration).AppendLine();
         if(rows.Any(e=>e.Input.Action==Work.Reverse && e.Input.Reference==number)) text.AppendLine("REVERSED");
         foreach(var l in d.Lines!)
             text.AppendLine($"{l.Description}  {l.Quantity} x {l.Price}  discount {l.Discount}  {l.Taxes} {(l.Inclusive?"included":"extra")}");

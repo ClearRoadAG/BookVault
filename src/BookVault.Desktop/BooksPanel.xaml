@@ -12,6 +12,8 @@
     <DatePicker x:Name="End" Width="135" AutomationProperties.Name="Through"/>
     <TextBox x:Name="Code" Width="90" ToolTip="Account or party number for detail" AutomationProperties.Name="Detail number"/>
     <Button Content="_Run" Click="Run"/>
+    <Button Content="Check _integrity" Click="Check"/>
+    <Button Content="Rebuild totals" Click="Rebuild"/>
    </WrapPanel>
    <TextBlock Style="{DynamicResource Body}" Text="From / through · Enter a number for Account Transactions or Party Statement. Select a row to inspect its source. Search filters this grid only. Exports include the entire report."/>
    <WrapPanel Margin="0,8">

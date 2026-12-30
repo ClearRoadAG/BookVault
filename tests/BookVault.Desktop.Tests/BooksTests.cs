@@ -91,6 +91,7 @@ public sealed partial class IdentityTests
         await Save(order with {Number="Later",Date=day.AddDays(1),Lines=[new("Item","Sales",1,100,0,"G")]});
         Assert.Equal(106,b.Events.Last().Total);
         await Save(new(Close,"End",day));
+        Assert.Empty(await db.Diagnose(id));
         await Reject(new(Reverse,"No",day,"Reason",Reference:"S"));
         using(var connection=new SqliteConnection("Data Source="+FileName+";Pooling=False"))
         {
@@ -128,8 +129,38 @@ public sealed partial class IdentityTests
         await Assert.Single(race,task=>task.IsCompletedSuccessfully);
         await Assert.ThrowsAsync<ArgumentException>(()=>db.Book(id,0,c));
         Assert.Single((await db.Book(id)).Events);
+        await db.Book(id,1,new(Account,"A",c.Date,"Cash","Asset","General"));
+        await db.Book(id,2,new(Account,"B",c.Date,"Sales","Income","General"));
+        var posts=Enumerable.Range(0,8).Select(_=>db.Append(id,3,new(Journal,"",c.Date,"Race",Account:"A",Offset:"B",Amount:1))).ToArray();
+        await Assert.ThrowsAsync<ArgumentException>(()=>Task.WhenAll(posts));
+        await Assert.Single(posts,p=>p.IsCompletedSuccessfully);
+        Assert.Empty(await db.Diagnose(id));
         await db.Switch(other);
         Assert.Empty((await db.Book(other)).Events);
+    }
+
+    [Fact]
+    public async Task UpgradeFromBooks()
+    {
+        var db=await Start();
+        var id=(await db.Current())!.Company;
+        var day=new DateOnly(2026,1,1);
+        await db.Book(id,0,new(Customer,"Legacy",day,"Preserved",Contacts:"A;B"));
+        using(var conn=LocalDatabase.Open(FileName))
+        {
+            // Restore the exact M6 catalog on this disposable test fixture only.
+            LocalDatabase.Scalar(conn,"""
+                DROP INDEX BookControl; DROP INDEX BookNumber; DROP INDEX BookParty;
+                DROP INDEX BookDocument; DROP INDEX BookKind; DROP TABLE Totals; DROP TABLE Projected;
+                DELETE FROM __EFMigrationsHistory WHERE MigrationId='20261230000800_Scale';
+                """);
+        }
+        var fresh=Open();
+        Assert.Equal(ScaleMigration.Id,(await fresh.InitializeAsync()).Schema);
+        Assert.True(await fresh.Login("owner",secret));
+        Assert.Equal("A;B",(await fresh.Book(id)).Events.Single().Input.Contacts);
+        Assert.Empty((await fresh.Book(id)).ProjectionIssues);
+        Assert.Empty(await fresh.Diagnose(id));
     }
 
     [Fact]
@@ -147,7 +178,7 @@ public sealed partial class IdentityTests
                 """);
         }
         var db=Open();
-        Assert.Equal(BooksMigration.Id,(await db.InitializeAsync()).Schema);
+        Assert.Equal(ScaleMigration.Id,(await db.InitializeAsync()).Schema);
         using var reopened=LocalDatabase.Open(FileName);
         Assert.Equal("fixture",LocalDatabase.Scalar(reopened,"SELECT Run FROM ReferenceEvents"));
         Assert.Equal(0L,LocalDatabase.Scalar(reopened,"SELECT count(*) FROM Books"));

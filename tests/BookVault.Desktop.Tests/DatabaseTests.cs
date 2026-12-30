@@ -201,7 +201,7 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
         var previous = Directory.GetFiles(Copies, "*BeforeMigration*.db").Except(earlier).Single();
         var verified = await Db.VerifyAsync(previous);
         Assert.Equal(Foundation.Id, verified.Health.Schema);
-        Assert.Equal(BooksMigration.Id, (await Db.RestoreAsync(previous, verified.Sha256)).Schema);
+        Assert.Equal(ScaleMigration.Id, (await Db.RestoreAsync(previous, verified.Sha256)).Schema);
         Assert.Equal(1, (await Db.InitializeAsync()).Companies);
         using (var c = LocalDatabase.Open(FileName))
             LocalDatabase.Scalar(c, "INSERT INTO __EFMigrationsHistory VALUES('future','11')");
@@ -305,7 +305,7 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
             db.AddRange(items);
             db.SaveChanges();
         }
-        Assert.Equal(BooksMigration.Id, (await Db.InitializeAsync()).Schema);
+        Assert.Equal(ScaleMigration.Id, (await Db.InitializeAsync()).Schema);
         var legacy = Assert.Single(Directory.GetFiles(Copies, "*BeforeMigration*.db"));
         foreach (var file in new[] { legacy, await Db.BackupAsync() })
         {
