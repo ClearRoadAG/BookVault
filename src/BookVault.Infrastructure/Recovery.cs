@@ -17,7 +17,7 @@ internal sealed partial class LocalDatabase
 
     private void RequireMaintenance(SqliteConnection db)
     {
-        if (Scalar(db, "SELECT max(MigrationId) FROM __EFMigrationsHistory") is not (ReferenceMigration.Id or ImportMigration.Id or IdentityMigration.Id) ||
+        if (Scalar(db, "SELECT max(MigrationId) FROM __EFMigrationsHistory") is not (BooksMigration.Id or ReferenceMigration.Id or ImportMigration.Id or IdentityMigration.Id) ||
             Scalar(db, "SELECT 1 FROM Setup") == null) return;
         using var tx = db.BeginTransaction();
         var q = new Query(tx);
@@ -35,7 +35,7 @@ internal sealed partial class LocalDatabase
         {
             db.BackupDatabase(copy);
             Scalar(copy, "PRAGMA journal_mode=DELETE");
-            if (Inspect(copy, false) != health || (health.Schema is ImportMigration.Id or ReferenceMigration.Id) &&
+            if (Inspect(copy, false) != health || (health.Schema is ImportMigration.Id or ReferenceMigration.Id or BooksMigration.Id) &&
                 Fingerprint(db,health.Schema)!=Fingerprint(copy,health.Schema)) throw new StorageException("Backup mismatch.");
         }
         using var stream = File.OpenRead(file);
@@ -78,8 +78,8 @@ internal sealed partial class LocalDatabase
             original.BackupDatabase(source);
             if (Inspect(source, false) != info.Health)
                 throw new StorageException("Staged backup mismatch.");
-            if (info.Health.Schema != ReferenceMigration.Id) Upgrade(source, info.Health.Schema);
-            var expected = info.Health with { Schema = ReferenceMigration.Id };
+            if (info.Health.Schema != BooksMigration.Id) Upgrade(source, info.Health.Schema);
+            var expected = info.Health with { Schema = BooksMigration.Id };
             if (Inspect(source) != expected || !Owners(original).SequenceEqual(Owners(source)))
                 throw new StorageException("Recovery copy validation failed.");
             return Install(source, expected);
@@ -97,7 +97,7 @@ internal sealed partial class LocalDatabase
             if (Inspect(current, false).Installation != expected.Installation || Owners(current).Except(owners).Any())
                 throw new StorageException("Restore would replace unrelated data.");
             RequireMaintenance(current);
-            if (Scalar(current, "SELECT max(MigrationId) FROM __EFMigrationsHistory") is (ReferenceMigration.Id or ImportMigration.Id or IdentityMigration.Id) &&
+            if (Scalar(current, "SELECT max(MigrationId) FROM __EFMigrationsHistory") is (BooksMigration.Id or ReferenceMigration.Id or ImportMigration.Id or IdentityMigration.Id) &&
                Scalar(current, "SELECT Owner FROM Setup") is string owner && owner != Scalar(source, "SELECT Owner FROM Setup") as string)
                 throw new StorageException("Restore requires the same setup owner.");
             Snapshot(current, BackupReason.BeforeRestore);
@@ -110,7 +110,7 @@ internal sealed partial class LocalDatabase
         using var reopened = Open(path);
         var health = Inspect(reopened);
         if (health != expected || !owners.SequenceEqual(Owners(reopened)) ||
-            Fingerprint(source, ReferenceMigration.Id) != Fingerprint(reopened, ReferenceMigration.Id))
+            Fingerprint(source, BooksMigration.Id) != Fingerprint(reopened, BooksMigration.Id))
             throw new StorageException("Restore verification failed. Keep the recovery copies.");
         installation = health.Installation;
         ready = true;

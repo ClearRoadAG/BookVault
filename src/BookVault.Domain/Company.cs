@@ -21,7 +21,7 @@ public sealed record Company(Guid Id, CompanyProfile Profile, DateTime CreatedUt
 public static class Money
 {
     public static bool Supports(string currency, int scale) => (currency, scale) is
-        ("JPY", 0) or ("USD", 2) or ("KWD", 3) or ("TST", 8);
+        ("JPY", 0) or ("CAD", 2) or ("USD", 2) or ("KWD", 3) or ("TST", 8);
 
     public static decimal Round(decimal amount, int scale) => scale is >= 0 and <= 8
         ? decimal.Round(amount, scale, MidpointRounding.ToEven)
