@@ -63,8 +63,8 @@ internal sealed class Tables : IAdapter
         }
         var links = Load("xl/_rels/workbook.xml.rels").Elements().ToDictionary(x => (string)x.Attribute("Id")!, x => (string)x.Attribute("Target")!);
         var sheets = Load("xl/workbook.xml").Descendants("sheet").ToDictionary(x => (string)x.Attribute("name")!, x => links[(string)x.Attribute("id")!]);
-        Require(sheets.Count>0,"Workbook has no sheets.");
-        if(m.Sheet=="" && sheets.Count>1) return new(sheets.Keys.ToArray(),[]);
+        Require(sheets.Count > 0, "Workbook has no sheets.");
+        if (m.Sheet == "" && sheets.Count > 1) return new(sheets.Keys.ToArray(), []);
         var name = m.Sheet == "" ? sheets.Keys.First() : m.Sheet;
         var path = sheets[name];
         var shared = zip.GetEntry("xl/sharedStrings.xml") == null ? [] : Load("xl/sharedStrings.xml").Elements("si").Select(x => x.Value).ToArray();

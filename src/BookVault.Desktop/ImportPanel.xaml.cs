@@ -87,7 +87,7 @@ public partial class ImportPanel : UserControl
         var p = await imports.Inspect(company, path, Read(), running!.Token);
         var sheet = MapSheet.Text; MapSheet.ItemsSource = p.Sheets; MapSheet.Text = sheet;
         preview = p; DataContext = new ImportViewModel(p.Rows, p.Checks);
-        Message.Text = (p.Rows.Length==0 ? "Select a worksheet and preview again" : p.Summary) + " · " + string.Join(", ", p.Sheets);
+        Message.Text = (p.Rows.Length == 0 ? "Select a worksheet and preview again" : p.Summary) + " · " + string.Join(", ", p.Sheets);
     });
     void ShowAvailability(object sender, DependencyPropertyChangedEventArgs e) => ((Button)sender).Opacity = (bool)e.NewValue ? 1 : 0.55;
     void Cancel(object sender, RoutedEventArgs e) => running?.Cancel();

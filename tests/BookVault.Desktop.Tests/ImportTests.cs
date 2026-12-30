@@ -19,7 +19,7 @@ public sealed partial class IdentityTests
     }
     sealed class Interrupt(CancellationTokenSource cancel) : IProgress<int>
     {
-        public void Report(int value) { if(value>0) cancel.Cancel(); }
+        public void Report(int value) { if (value > 0) cancel.Cancel(); }
     }
     [Fact]
     public async Task HistoricalRoundTrip()
@@ -129,9 +129,9 @@ public sealed partial class IdentityTests
             Part("xl/worksheets/1.xml", "<worksheet/>");
             Part("xl/worksheets/2.xml", "<worksheet><sheetData><row r='1'><c r='A1' t='inlineStr'><is><t>Id</t></is></c><c r='B1' t='str'><v>Date</v></c><c r='C1' t='str'><v>Amount</v></c></row><row r='2'/><row r='3'><c r='A3'><v>1</v></c><c r='B3'><v>36526</v></c><c r='C3'><f>1+1</f><v>2.00</v></c></row></sheetData></worksheet>");
         }
-        var choices=await db.Inspect(a,file,new());
+        var choices = await db.Inspect(a, file, new());
         Assert.False(choices.Ready);
-        Assert.Equal(2,choices.Sheets.Length);
+        Assert.Equal(2, choices.Sheets.Length);
         var p = await db.Inspect(a, file, new("Selected", "Invoice", "USD", "Excel1900"));
         Assert.Equal(2, p.Sheets.Length);
         Assert.Equal("2000-01-01", p.Rows.Single().Fields["Date"]);
@@ -217,28 +217,29 @@ public sealed partial class IdentityTests
     {
         var db = await Start();
         var a = (await db.Current())!.Company;
-        var file=Sample("xlsx","");
-        using(var archive=new ZipArchive(File.Create(file),ZipArchiveMode.Create))
-        using(var part=archive.CreateEntry("xl/workbook.xml").Open())
+        var file = Sample("xlsx", "");
+        using (var archive = new ZipArchive(File.Create(file), ZipArchiveMode.Create))
+        using (var part = archive.CreateEntry("xl/workbook.xml").Open())
             part.Write(new byte[2000000]);
-        var limit=await Assert.ThrowsAsync<InvalidDataException>(()=>db.Inspect(a,file,new()));
-        Assert.Contains("Unsafe workbook",limit.Message);
-        file=Sample("csv","");
-        File.WriteAllBytes(file,[.. "Id|Name\n42|Caf"u8.ToArray(),0xe9]);
-        await Assert.ThrowsAsync<InvalidDataException>(()=>db.Inspect(a,file,new()));
-        var p=await db.Inspect(a,file,new(Type:"Customer",Encoding:"1252"));
-        Assert.Equal("Café",p.Rows.Single().Fields["Name"]);
-        File.AppendAllText(file,"s");
-        await Assert.ThrowsAsync<InvalidDataException>(()=>db.Confirm(file,p,false));
+        var limit = await Assert.ThrowsAsync<InvalidDataException>(() => db.Inspect(a, file, new()));
+        Assert.Contains("Unsafe workbook", limit.Message);
+        file = Sample("csv", "");
+        File.WriteAllBytes(file, [.. "Id|Name\n42|Caf"u8.ToArray(), 0xe9]);
+        await Assert.ThrowsAsync<InvalidDataException>(() => db.Inspect(a, file, new()));
+        var p = await db.Inspect(a, file, new(Type: "Customer", Encoding: "1252"));
+        Assert.Equal("Café", p.Rows.Single().Fields["Name"]);
+        File.AppendAllText(file, "s");
+        await Assert.ThrowsAsync<InvalidDataException>(() => db.Confirm(file, p, false));
         Assert.Empty(await db.History(a));
     }
 
     sealed class InsertClock : IProgress<int>
     {
-        public Stopwatch Timer {get;}=new();
-        public void Report(int value){
-            if(value==0) Timer.Start();
-            if(value==100) Timer.Stop();
+        public Stopwatch Timer { get; } = new();
+        public void Report(int value)
+        {
+            if (value == 0) Timer.Start();
+            if (value == 100) Timer.Stop();
         }
     }
 
@@ -263,16 +264,17 @@ public sealed partial class IdentityTests
                 long check = sw.ElapsedTicks;
                 var p = await db.Inspect(a, path, new());
                 long preview = sw.ElapsedTicks;
-                await db.Confirm(path, p, false);
+                var insert = new InsertClock();
+                await db.Confirm(path, p, false, insert);
                 long confirm = sw.ElapsedTicks;
                 Assert.False((await db.Inspect(a, path, new())).Ready);
                 long repeat = sw.ElapsedTicks;
-                using var conn=LocalDatabase.Open(FileName);
-                using var tx=conn.BeginTransaction();
-                var q=new Query(tx);
-                long start=sw.ElapsedTicks;
-                foreach(var row in rows) Assert.NotNull(q.One("SELECT Payload FROM Historical WHERE Company=$0 AND IdentityKey=$1",a,row.Key));
-                long lookup=sw.ElapsedTicks-start;
+                using var conn = LocalDatabase.Open(FileName);
+                using var tx = conn.BeginTransaction();
+                var q = new Query(tx);
+                long start = sw.ElapsedTicks;
+                foreach (var row in rows) Assert.NotNull(q.One("SELECT Payload FROM Historical WHERE Company=$0 AND IdentityKey=$1", a, row.Key));
+                long lookup = sw.ElapsedTicks - start;
                 string Ms(long ticks) => TimeSpan.FromSeconds((double)ticks / Stopwatch.Frequency).TotalMilliseconds.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
                 output.WriteLine($"M4 | {count} | {run} | {Ms(read)} | {Ms(parse - read)} | {Ms(map - parse)} | {Ms(check - map)} | {Ms(preview - check)} | {Ms(confirm - preview)} | {Ms(repeat - confirm)} | {Ms(insert.Timer.ElapsedTicks)} | {Ms(lookup)} | {GC.GetTotalMemory(false) - before} |");
             }
