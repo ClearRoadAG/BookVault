@@ -31,6 +31,11 @@ internal sealed partial class LocalDatabase : IReferenceSales
             return events.Where(e => e.Request.Step == Receive && !undone.Contains(e.Request.Reference))
                 .ToDictionary(e => e.Request.Reference, e => e.Request.Amount);
         }
+        var setup = Find(SalesStep.Open)?.Request.Detail ?? (step == SalesStep.Open ? request.Detail : "");
+        var accounts = (setup == "" ? "Bank,AR,Revenue" : setup).Split(',', StringSplitOptions.TrimEntries);
+        Check(accounts.Length == 3 && accounts.All(Key) && accounts.Distinct(StringComparer.OrdinalIgnoreCase).Count() == 3,
+            "Use three distinct account IDs in bank, receivables, revenue order.");
+        var (bank, ar, revenue) = (accounts[0], accounts[1], accounts[2]);
         SalesSnapshot Snapshot()
         {
             decimal Balance(string account) => events.Sum(e => e.Debit == account ? e.Value :
@@ -47,20 +52,18 @@ internal sealed partial class LocalDatabase : IReferenceSales
                 foreach (var line in statement.Detail.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
                 {
                     var pair = line.Split('=');
-                    Check(pair.Length == 2 && Key(pair[0]) && decimal.TryParse(pair[1],
-                        System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture,
-                        out var amount) && amount > 0 && lines.TryAdd(pair[0],amount), "Use unique receipt=amount lines separated by commas.");
+                    Check(pair.Length == 2 && Key(pair[0]) && lines.TryAdd(pair[0],ReferenceAmount.Parse(pair[1])) && lines[pair[0]] > 0, "Use unique receipt=amount lines separated by commas.");
                     Money.Encode(lines[pair[0]], profile.Scale);
                 }
                 foreach (var key in lines.Keys.Union(receipts.Keys))
                     if (lines.GetValueOrDefault(key) == receipts.GetValueOrDefault(key)) matches++;
                     else errors.Add("Missing or unequal receipt " + key);
-                difference = statement.Amount - Balance("Bank");
+                difference = statement.Amount - Balance(bank);
                 if (lines.Values.Sum() != statement.Amount) errors.Add("Lines differ from closing balance.");
                 if (difference != 0) errors.Add("Closing balance differs from bank.");
             }
-            return new(profile.Currency, issued ? "SIM-" + run : null, Balance("Bank"), Balance("AR"),
-                -Balance("Revenue"), (issued ? Find(Draft)!.Request.Amount : 0) - receipts.Values.Sum(),
+            return new(profile.Currency, issued ? "SIM-" + run : null, Balance(bank), Balance(ar),
+                -Balance(revenue), (issued ? Find(Draft)!.Request.Amount : 0) - receipts.Values.Sum(),
                 matches, difference, errors.ToArray(), events.ToArray());
         }
 
@@ -88,17 +91,17 @@ internal sealed partial class LocalDatabase : IReferenceSales
                 break;
             case Issue:
                 Check(Find(Draft) != null, "Draft first.");
-                (debit,credit,value) = ("AR","Revenue",Find(Draft)!.Request.Amount);
+                (debit,credit,value) = (ar,revenue,Find(Draft)!.Request.Amount);
                 break;
             case Receive:
                 Check(Find(Match) == null && Key(request.Reference) && request.Amount > 0 &&
                     request.Amount <= current.StatementDue, "Check receipt ID, outstanding amount and reconciliation status.");
-                (debit,credit,value) = ("Bank","AR",request.Amount);
+                (debit,credit,value) = (bank,ar,request.Amount);
                 break;
             case Reverse:
                 Check(Find(Match) == null && ActiveReceipts().ContainsKey(request.Reference) &&
                     !string.IsNullOrWhiteSpace(request.Detail), "Supply an active unreconciled receipt ID and reason.");
-                (debit,credit,value) = ("AR","Bank",ActiveReceipts()[request.Reference]);
+                (debit,credit,value) = (ar,bank,ActiveReceipts()[request.Reference]);
                 break;
             case Match:
                 Check(current.Invoice != null && Key(request.Reference) && request.Amount >= 0, "Issue first and enter statement ID and closing balance.");

@@ -141,7 +141,19 @@ public class ShellTests
                     var labels = Children(window).OfType<TextBlock>().Where(t => t.IsVisible).ToList();
                     Assert.Contains(labels, t => t.FontSize == 32 && t.Text == page.Title);
                     Assert.Contains(labels, t => t.Text == page.Description);
-                    if(page.Title=="Sales") Assert.Single(Children(window).OfType<SalesPanel>());
+                    if (page.Title == "Sales")
+                    {
+                        var sales = Assert.Single(Children(window).OfType<SalesPanel>());
+                        foreach (var action in new[] { "Open", "Draft", "Issue", "Issue" })
+                        {
+                            var button = Children(sales).OfType<Button>().Single(b => Equals(b.Content, action));
+                            Assert.True(button.IsEnabled);
+                            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                            Until(() => sales.IsEnabled);
+                        }
+                        Assert.Contains("AR 120", ((TextBlock)sales.FindName("Summary")).Text);
+                        Assert.Equal("Revision 3", ((TextBlock)sales.FindName("Notice")).Text);
+                    }
                     if(page.Title=="Data Import"){
                         var imports=Assert.Single(Children(window).OfType<ImportPanel>());
                         Assert.False(((Button)imports.FindName("Commit")).IsEnabled);

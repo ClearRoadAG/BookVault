@@ -12,6 +12,8 @@
     <Button Content="Read" Click="Execute" Margin="6,0"/>
     <Button Content="Open" Click="Execute" IsEnabled="{Binding Manager}"/>
    </WrapPanel>
+   <TextBlock Margin="0,8,0,3" Text="Account IDs for Open (bank, receivables, revenue)"/>
+   <TextBox x:Name="Accounts" Text="Bank,AR,Revenue" IsEnabled="{Binding Manager}" AutomationProperties.Name="Opening account IDs"/>
    <TextBlock Margin="0,14,0,4" Text="Customer ID and invoice amount, receipt ID and payment, or statement ID and closing balance" TextWrapping="Wrap"/>
    <WrapPanel>
     <TextBox x:Name="Reference" Width="150" Text="customer1" AutomationProperties.Name="Reference ID"/>

@@ -1,5 +1,5 @@
 using BookVault.Application;
-using System.Globalization;
+using BookVault.Domain;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -12,9 +12,10 @@ internal sealed class SalesViewModel(IReferenceSales service, Guid company, bool
     public int Revision { get; set; }
     public async Task<SalesSnapshot> Apply(string run, SalesStep step, string id, string amount, string detail)
     {
-        decimal Value() => decimal.Parse(amount, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
+        decimal Value() => ReferenceAmount.Parse(amount);
         SalesRequest request = step switch
         {
+            SalesStep.Open => new(step, Detail: detail),
             SalesStep.Draft or SalesStep.Receive => new(step,id,Value()),
             SalesStep.Match => new(step,id,Value(),detail),
             SalesStep.Reverse => new(step,id,0,detail),
@@ -45,7 +46,9 @@ public partial class SalesPanel : UserControl
         try
         {
             var step = Enum.Parse<SalesStep>((string)((Button)sender).Content);
-            var s = await ((SalesViewModel)DataContext).Apply(RunId.Text,step,Reference.Text,Amount.Text,Detail.Text);
+            var s = await ((SalesViewModel)DataContext).Apply(RunId.Text,step,Reference.Text,Amount.Text,step == SalesStep.Open ? Accounts.Text : Detail.Text);
+            if (s.History.FirstOrDefault()?.Request.Detail is { } accounts)
+                Accounts.Text = accounts == "" ? "Bank,AR,Revenue" : accounts;
             Notice.Text = s.Revision == 0 ? "No run found." : s.Exceptions.Length == 0 ? $"Revision {s.Revision}" : string.Join(" · ",s.Exceptions);
             Summary.Text = $"{s.Invoice ?? "Unissued"} · {s.Currency}   Bank {s.Bank}   Revenue {s.Revenue}   AR {s.Receivable}   Statement due {s.StatementDue}   Matches {s.Matches}   Difference {s.Difference?.ToString() ?? "—"}";
             History.Text = string.Join(Environment.NewLine,s.History.Reverse().Select(x =>
