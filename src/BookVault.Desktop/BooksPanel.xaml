@@ -1,0 +1,40 @@
+<UserControl x:Class="BookVault.Desktop.BooksPanel"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="{DynamicResource Ink}">
+ <Border Style="{DynamicResource Card}">
+  <StackPanel>
+   <TextBlock x:Name="Title" Visibility="Collapsed" FontWeight="SemiBold"/>
+   <TextBlock x:Name="Description" Style="{DynamicResource Body}"/>
+   <TextBlock x:Name="Status" TextWrapping="Wrap" Margin="0,10" FontWeight="SemiBold"/>
+   <WrapPanel>
+    <ComboBox x:Name="View" Width="180" AutomationProperties.Name="Report"/>
+    <DatePicker x:Name="Start" Width="135" AutomationProperties.Name="Start"/>
+    <DatePicker x:Name="End" Width="135" AutomationProperties.Name="Through"/>
+    <TextBox x:Name="Code" Width="90" ToolTip="Account or party number for detail" AutomationProperties.Name="Detail number"/>
+    <Button Content="_Run" Click="Run"/>
+   </WrapPanel>
+   <TextBlock Style="{DynamicResource Body}" Text="From / through · Enter a number for Account Transactions or Party Statement. Select a row to inspect its source."/>
+   <WrapPanel Margin="0,8">
+    <TextBlock Text="Search  " VerticalAlignment="Center"/>
+    <TextBox x:Name="Search" Width="180" TextChanged="Filter" AutomationProperties.Name="Search results"/>
+    <Button Content="CSV" Click="Export"/>
+    <Button Content="Report PDF" Click="Export"/>
+    <Button Content="Invoice PDF" Click="Export"/>
+    <Button Content="Print invoice" Click="Export"/>
+   </WrapPanel>
+   <TextBlock x:Name="Caption" TextWrapping="Wrap"/>
+   <DataGrid x:Name="Grid" Height="255" IsReadOnly="True" SelectionMode="Single" SelectionChanged="Inspect"
+      EnableRowVirtualization="True" CanUserSortColumns="True" Background="{DynamicResource Panel}"
+      RowBackground="{DynamicResource Panel}" Foreground="{DynamicResource Ink}" AutomationProperties.Name="Results"/>
+   <TextBox x:Name="Details" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="160" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Source details"/>
+   <WrapPanel x:Name="Tools" Margin="0,16,0,6">
+    <ComboBox x:Name="Kind" Width="150" SelectionChanged="Form" AutomationProperties.Name="Operation"/>
+    <Button Content="_New" Click="Form"/>
+    <Button Content="Load selected" Click="Edit"/>
+    <Button Content="_Save" Click="Save"/>
+   </WrapPanel>
+   <WrapPanel x:Name="Fields"/>
+   <TextBlock x:Name="Notice" TextWrapping="Wrap" Margin="0,10"/>
+  </StackPanel>
+ </Border>
+</UserControl>

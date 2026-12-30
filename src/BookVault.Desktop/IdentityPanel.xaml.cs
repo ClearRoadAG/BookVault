@@ -86,10 +86,10 @@ public partial class IdentityPanel : UserControl
             var c = Model.Company;
             Guid RoleId() => Assignment.SelectedValue is Guid id ? id : throw new ArgumentException("Select an active role.");
             Guid UserId() => Members.SelectedItem is Member m && Username.Text == m.Login ? m.Id : throw new ArgumentException("Select the matching account.");
-            if (sender == Enter) await Model.Enter(Login.Text, Display.Text, Secret.Password, Initial.Text);
+            if (sender == Enter) await Model.Enter(Login.Text, Display.Text, Secret.Password, Initial.Text, Canada.IsChecked==true);
             else if (sender == Exit) await Model.Authentication.Logout();
             else if (sender == Change) await Model.Authentication.ChangePassword(Old.Password, Replacement.Password);
-            else if (sender == AddCompany) await Model.AddCompany(CompanyName.Text);
+            else if (sender == AddCompany) await Model.AddCompany(CompanyName.Text, Canadian.IsChecked==true);
             else if (sender == Switch) await Model.Access.Switch(Companies.SelectedValue is Guid id ? id : throw new ArgumentException("Select a company."));
             else if (sender == Find)
             {

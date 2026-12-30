@@ -13,7 +13,7 @@ public partial class MainWindow : Window
     private ShellViewModel Shell => (ShellViewModel)DataContext;
     public async Task StartAsync(IDatabase db)
     {
-        imports=db as IImports;
+        books=db as IBooks; imports=db as IImports;
         sales=db as IReferenceSales;
         await Shell.InitializeAsync(db);
         try
@@ -27,8 +27,21 @@ public partial class MainWindow : Window
     }
     private IReferenceSales? sales;
     private IImports? imports;
+    private IBooks? books;
     private void RefreshImports()
     {
+        var page=Shell.Navigation.Current;
+        if(Workspace.Visibility==Visibility.Visible && books!=null && identity.Can("transactions.view") &&
+            page.Title is "Customers" or "Vendors" or "Sales" or "Purchases" or "Accounting" or "Reports")
+        {
+            StandardPage.Visibility=Visibility.Collapsed;
+            var stack=new System.Windows.Controls.StackPanel();
+            stack.Children.Add(new BooksPanel(books,identity.Company,page,ContextLabel.Text));
+            if(page.Title=="Sales" && sales!=null)
+                stack.Children.Add(new SalesPanel(sales,identity.Company,identity.Can("company.manage"),identity.Can("transactions.create")));
+            ImportHost.Content=stack;
+            return;
+        }
         if (Workspace.Visibility == Visibility.Visible && Shell.Navigation.Current.Title == "Sales" &&
             sales != null && identity.Can("transactions.view"))
         {
@@ -112,4 +125,5 @@ public partial class MainWindow : Window
         };
     }
 }
+
 

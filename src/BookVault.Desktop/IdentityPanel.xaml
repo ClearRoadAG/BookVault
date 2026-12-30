@@ -24,8 +24,8 @@
       <TextBlock Text="Username"/><TextBox x:Name="Login" AutomationProperties.Name="Username"/>
       <StackPanel x:Name="First">
        <TextBlock Text="Administrator display name"/><TextBox x:Name="Display" AutomationProperties.Name="Administrator display name"/>
-       <TextBlock Text="New company (US · USD · UTC) — leave blank to use existing companies only" TextWrapping="Wrap"/>
-       <TextBox x:Name="Initial" AutomationProperties.Name="Initial company"/>
+       <TextBlock Text="New company (USD or CAD · UTC) — leave blank to use existing companies only" TextWrapping="Wrap"/>
+       <CheckBox Foreground="{DynamicResource Ink}" x:Name="Canada" Content="Canada · CAD"/><TextBox x:Name="Initial" AutomationProperties.Name="Initial company"/>
        <TextBlock Text="Choose at least 15 characters with four distinct characters." TextWrapping="Wrap"/>
       </StackPanel>
       <TextBlock Text="Password"/><PasswordBox x:Name="Secret" AutomationProperties.Name="Password"/>
@@ -38,7 +38,7 @@
       <ComboBox x:Name="Companies" DisplayMemberPath="Name" SelectedValuePath="Id" AutomationProperties.Name="Company"/>
       <Button x:Name="Switch" Content="Open selected company" Click="Run"/>
       <Expander x:Name="NewCompany" Header="Create company" Margin="0,15" Foreground="{DynamicResource Ink}">
-       <StackPanel><TextBlock Text="Company name (US · USD · UTC)"/><TextBox x:Name="CompanyName" AutomationProperties.Name="Company name"/>
+       <StackPanel><TextBlock Text="Company name (USD or CAD · UTC)"/><CheckBox Foreground="{DynamicResource Ink}" x:Name="Canadian" Content="Canada · CAD"/><TextBox x:Name="CompanyName" AutomationProperties.Name="Company name"/>
         <Button x:Name="AddCompany" Content="Create and open" Click="Run"/></StackPanel>
       </Expander>
       <Expander Header="Change my password" Foreground="{DynamicResource Ink}">
