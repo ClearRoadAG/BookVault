@@ -1,0 +1,37 @@
+<UserControl x:Class="BookVault.Desktop.SalesPanel"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="{DynamicResource Ink}">
+ <Border Style="{DynamicResource Card}">
+  <StackPanel>
+   <TextBlock Style="{DynamicResource Heading}" Text="Sales"/>
+   <TextBlock Style="{DynamicResource Body}" Text="Sales invoices and customer payments."/>
+   <TextBlock Margin="0,10" TextWrapping="Wrap" Text="Synthetic only · One service invoice per run · Zero opening balances · No tax. Open a new run or read an existing ID."/>
+   <WrapPanel>
+    <Label Target="{Binding ElementName=RunId}" Content="_Run ID"/>
+    <TextBox x:Name="RunId" Text="demo1" Width="130" TextChanged="ResetRun"/>
+    <Button Content="Read" Click="Execute" Margin="6,0"/>
+    <Button Content="Open" Click="Execute" IsEnabled="{Binding Manager}"/>
+   </WrapPanel>
+   <TextBlock Margin="0,14,0,4" Text="Customer ID and invoice amount, receipt ID and payment, or statement ID and closing balance" TextWrapping="Wrap"/>
+   <WrapPanel>
+    <TextBox x:Name="Reference" Width="150" Text="customer1" AutomationProperties.Name="Reference ID"/>
+    <TextBox x:Name="Amount" Width="120" Text="120" Margin="6,0" AutomationProperties.Name="Amount"/>
+    <WrapPanel IsEnabled="{Binding Clerk}">
+     <Button Content="Draft" Click="Execute"/>
+     <Button Content="Issue" Click="Execute" Margin="6,0"/>
+     <Button Content="Receive" Click="Execute"/>
+    </WrapPanel>
+   </WrapPanel>
+   <TextBlock Margin="0,14,0,4" TextWrapping="Wrap" Text="Manual lines (R1=70,R2=50) or reversal reason. Use a decimal point. Matching locks receipts. Close is final."/>
+   <TextBox x:Name="Detail" AutomationProperties.Name="Statement lines or reason"/>
+   <WrapPanel Margin="0,8">
+    <Button Content="Match" Click="Execute" IsEnabled="{Binding Clerk}"/>
+    <Button Content="Reverse" Click="Execute" Margin="6,0" IsEnabled="{Binding Manager}"/>
+    <Button Content="Close" Click="Execute" IsEnabled="{Binding Manager}"/>
+   </WrapPanel>
+   <TextBlock x:Name="Notice" TextWrapping="Wrap" FontWeight="SemiBold"/>
+   <TextBlock x:Name="Summary" TextWrapping="Wrap" Margin="0,8"/>
+   <TextBox x:Name="History" IsReadOnly="True" MaxHeight="230" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" AutomationProperties.Name="Run history"/>
+  </StackPanel>
+ </Border>
+</UserControl>

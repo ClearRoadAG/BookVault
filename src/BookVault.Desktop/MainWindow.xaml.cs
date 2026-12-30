@@ -14,6 +14,7 @@ public partial class MainWindow : Window
     public async Task StartAsync(IDatabase db)
     {
         imports=db as IImports;
+        sales=db as IReferenceSales;
         await Shell.InitializeAsync(db);
         try
         {
@@ -24,9 +25,17 @@ public partial class MainWindow : Window
         }
         catch { Workspace.Visibility = Visibility.Collapsed; Gate.Content = Shell.DatabaseStatus + " · Restart to retry."; }
     }
+    private IReferenceSales? sales;
     private IImports? imports;
     private void RefreshImports()
     {
+        if (Workspace.Visibility == Visibility.Visible && Shell.Navigation.Current.Title == "Sales" &&
+            sales != null && identity.Can("transactions.view"))
+        {
+            StandardPage.Visibility = Visibility.Collapsed;
+            ImportHost.Content = new SalesPanel(sales, identity.Company, identity.Can("company.manage"), identity.Can("transactions.create"));
+            return;
+        }
         var show=Workspace.Visibility==Visibility.Visible && Shell.Navigation.Current.Title=="Data Import";
         StandardPage.Visibility=show?Visibility.Collapsed:Visibility.Visible;
         ImportHost.Content=!show?null:imports!=null && identity.Can("imports.manage")
