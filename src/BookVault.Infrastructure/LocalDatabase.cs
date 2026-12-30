@@ -197,4 +197,3 @@ internal sealed partial class LocalDatabase(string path, string backups, IPasswo
         return result;
     }, token: cancellation);
 }
-

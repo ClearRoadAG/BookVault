@@ -116,4 +116,3 @@ internal sealed partial class LocalDatabase
         return health;
     }
 }
-

@@ -176,4 +176,3 @@ internal sealed partial class LocalDatabase : IAuthentication, IAccounts, IAcces
         if (!accepted) throw new ArgumentException("Check your current password or try again later.");
     }
 }
-
