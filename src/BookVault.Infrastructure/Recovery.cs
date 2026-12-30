@@ -35,7 +35,8 @@ internal sealed partial class LocalDatabase
         {
             db.BackupDatabase(copy);
             Scalar(copy, "PRAGMA journal_mode=DELETE");
-            if (Inspect(copy, false) != health) throw new StorageException("Backup mismatch.");
+            if (Inspect(copy, false) != health || health.Schema==ImportMigration.Id &&
+                Fingerprint(db,health.Schema)!=Fingerprint(copy,health.Schema)) throw new StorageException("Backup mismatch.");
         }
         using var stream = File.OpenRead(file);
         var info = new BackupInfo(health, reason, DateTime.UtcNow, Convert.ToHexString(SHA256.HashData(stream)));

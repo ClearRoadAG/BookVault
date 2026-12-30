@@ -6,9 +6,9 @@ namespace BookVault.Infrastructure;
 [DbContext(typeof(VaultContext)), Migration(Id)]
 internal sealed class ImportMigration : Migration
 {
-    public const string Id="20261230000500_Historical";
-    protected override void Down(MigrationBuilder migration)=>throw new NotSupportedException();
-    protected override void Up(MigrationBuilder migration)=>migration.Sql("""
+    public const string Id = "20261230000500_Historical";
+    protected override void Down(MigrationBuilder migration) => throw new NotSupportedException();
+    protected override void Up(MigrationBuilder migration) => migration.Sql("""
         INSERT INTO Grants SELECT Company,Id,'imports.manage' FROM Roles
             WHERE Builtin=1 AND Name='Company Administrator';
         CREATE TABLE Profiles(Company TEXT REFERENCES Companies(Id), Name TEXT, Mapping TEXT NOT NULL,

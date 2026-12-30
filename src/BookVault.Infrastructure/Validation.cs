@@ -99,6 +99,19 @@ internal sealed partial class LocalDatabase
             }
         }
         Append($"{companies}/{limits}/{total}");
+        if(version==ImportMigration.Id)
+        {
+            foreach(var table in new[]{"Profiles","Imports","Historical"})
+            {
+                cmd.CommandText=$"SELECT * FROM {table} ORDER BY rowid";
+                using var reader=cmd.ExecuteReader();
+                while(reader.Read())
+                {
+                    Append(table);
+                    for(int i=0;i<reader.FieldCount;i++) Append(Json(reader.GetValue(i)));
+                }
+            }
+        }
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 

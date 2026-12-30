@@ -12,8 +12,9 @@ public static class Persistence
 {
     public static IServiceCollection AddVault(this IServiceCollection services, string folder, string? backups = null)
     {
-        return services.AddSingleton<IPasswords, Passwords>().AddSingleton(s => new LocalDatabase(Path.Combine(folder, "Data", "Vault.db"),
-                backups ?? Path.Combine(folder, "Backups"), s.GetRequiredService<IPasswords>()))
+        return services.AddSingleton<IAdapter,Tables>().AddSingleton<IAdapter,Iif>().AddSingleton<IAdapter,BankFeed>()
+            .AddSingleton<IPasswords, Passwords>().AddSingleton(s => new LocalDatabase(Path.Combine(folder, "Data", "Vault.db"),
+                backups ?? Path.Combine(folder, "Backups"), s.GetRequiredService<IPasswords>(), adapters:s.GetServices<IAdapter>()))
             .AddSingleton<IAuthentication>(s => s.GetRequiredService<LocalDatabase>())
             .AddSingleton<IAccess>(s => s.GetRequiredService<LocalDatabase>())
             .AddSingleton<IAccounts>(s => s.GetRequiredService<LocalDatabase>())
@@ -22,7 +23,7 @@ public static class Persistence
     }
 }
 
-internal sealed partial class LocalDatabase(string path, string backups, IPasswords? hasher = null, TimeProvider? clock = null) : IDatabase, ICompanies
+internal sealed partial class LocalDatabase(string path, string backups, IPasswords? hasher = null, TimeProvider? clock = null, IEnumerable<IAdapter>? adapters=null) : IDatabase, ICompanies
 {
     private readonly SemaphoreSlim gate = new(1);
     private bool ready;
