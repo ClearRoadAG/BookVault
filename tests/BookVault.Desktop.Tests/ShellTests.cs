@@ -152,7 +152,7 @@ public class ShellTests
                         {
                             var op=(ComboBox)books.FindName("Kind");
                             var original=op.SelectedItem;
-                            foreach(var operation in new[]{Work.Customer,Work.ImportBank,Work.MatchBank,Work.Series})
+                            foreach(var operation in new[]{Work.Customer,Work.ImportBank,Work.MatchBank,Work.VoidStatement,Work.Series})
                             {
                                 op.SelectedItem=operation;
                                 window.UpdateLayout();
