@@ -67,8 +67,8 @@ internal sealed partial class LocalDatabase
             original.BackupDatabase(source);
             if (Inspect(source, false) != info.Health)
                 throw new StorageException("Staged backup mismatch.");
-            if (info.Health.Schema != Integrity.Id) Upgrade(source, info.Health.Schema);
-            var expected = info.Health with { Schema = Integrity.Id };
+            if (info.Health.Schema != IdentityMigration.Id) Upgrade(source, info.Health.Schema);
+            var expected = info.Health with { Schema = IdentityMigration.Id };
             if (Inspect(source) != expected || !Owners(original).SequenceEqual(Owners(source)))
                 throw new StorageException("Recovery copy validation failed.");
             return Install(source, expected);
@@ -93,7 +93,7 @@ internal sealed partial class LocalDatabase
         using var reopened = Open(path);
         var health = Inspect(reopened);
         if (health != expected || !owners.SequenceEqual(Owners(reopened)) ||
-            Fingerprint(source, Integrity.Id) != Fingerprint(reopened, Integrity.Id))
+            Fingerprint(source, IdentityMigration.Id) != Fingerprint(reopened, IdentityMigration.Id))
             throw new StorageException("Restore verification failed. Keep the recovery copies.");
         installation = health.Installation;
         ready = true;
