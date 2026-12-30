@@ -17,11 +17,11 @@ internal sealed partial class LocalDatabase
 
     private void RequireMaintenance(SqliteConnection db)
     {
-        if(Scalar(db,"SELECT max(MigrationId) FROM __EFMigrationsHistory") is not IdentityMigration.Id ||
-            Scalar(db,"SELECT 1 FROM Setup")==null) return;
-        using var tx=db.BeginTransaction();
-        var q=new Query(tx);
-        if(!Owner(q,Require(q).User)) throw Denied();
+        if (Scalar(db, "SELECT max(MigrationId) FROM __EFMigrationsHistory") is not IdentityMigration.Id ||
+            Scalar(db, "SELECT 1 FROM Setup") == null) return;
+        using var tx = db.BeginTransaction();
+        var q = new Query(tx);
+        if (!Owner(q, Require(q).User)) throw Denied();
     }
 
     private string Snapshot(SqliteConnection db, BackupReason reason)
@@ -96,12 +96,14 @@ internal sealed partial class LocalDatabase
             if (Inspect(current, false).Installation != expected.Installation || Owners(current).Except(owners).Any())
                 throw new StorageException("Restore would replace unrelated data.");
             RequireMaintenance(current);
-            if(Scalar(current,"SELECT max(MigrationId) FROM __EFMigrationsHistory") is IdentityMigration.Id &&
-               Scalar(current,"SELECT Owner FROM Setup") is string owner && owner!=Scalar(source,"SELECT Owner FROM Setup") as string)
+            if (Scalar(current, "SELECT max(MigrationId) FROM __EFMigrationsHistory") is IdentityMigration.Id &&
+               Scalar(current, "SELECT Owner FROM Setup") is string owner && owner != Scalar(source, "SELECT Owner FROM Setup") as string)
                 throw new StorageException("Restore requires the same setup owner.");
             Snapshot(current, BackupReason.BeforeRestore);
         }
-        ticket=null; ready = false;
+        // Invalidate tickets on the staged copy before the atomic SQLite backup.
+        Scalar(source, "UPDATE Users SET Stamp=hex(randomblob(16))");
+        ticket = null; ready = false;
         using (var destination = Open(path, exists ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadWriteCreate))
             source.BackupDatabase(destination);
         using var reopened = Open(path);

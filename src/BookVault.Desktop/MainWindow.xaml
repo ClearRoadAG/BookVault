@@ -141,8 +141,8 @@
     BorderThickness="0,0,0,1" Padding="28,15">
     <DockPanel>
      <Button DockPanel.Dock="Right" Command="{Binding Settings}" Content="Settings"/>
-     <Button x:Name="Profile" DockPanel.Dock="Right" Margin="8,0" Click="OpenProfile" Content="Account"/>
-     <TextBlock DockPanel.Dock="Right" Text="{Binding DatabaseStatus}" TextWrapping="Wrap" MaxWidth="245" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource Muted}"/>
+     <Button x:Name="Profile" MaxWidth="205" DockPanel.Dock="Right" Margin="8,0" Click="OpenProfile" Content="Account"/>
+
      <TextBlock x:Name="ContextLabel" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontWeight="SemiBold"/>
     </DockPanel>
    </Border>

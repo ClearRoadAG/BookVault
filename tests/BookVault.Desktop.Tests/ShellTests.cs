@@ -74,54 +74,54 @@ public class ShellTests
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(window.Dispatcher));
                 void Until(Func<bool> completed)
                 {
-                    var watch=System.Diagnostics.Stopwatch.StartNew();
-                    while(!completed())
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    while (!completed())
                     {
-                        if(watch.Elapsed.TotalSeconds>20) throw new TimeoutException();
-                        window.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
+                        if (watch.Elapsed.TotalSeconds > 20) throw new TimeoutException();
+                        window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
                     }
                     window.UpdateLayout();
                 }
-                var start=window.StartAsync(host.Services.GetRequiredService<IDatabase>());
-                Until(()=>start.IsCompleted);
-                var gate=(ContentControl)window.FindName("Gate");
-                Assert.True(gate.Content is IdentityPanel,gate.Content?.ToString());
-                var panel=Assert.IsType<IdentityPanel>(gate.Content);
-                T Field<T>(string name) where T:FrameworkElement => (T)panel.FindName(name);
+                var start = window.StartAsync(host.Services.GetRequiredService<IDatabase>());
+                Until(() => start.IsCompleted);
+                var gate = (ContentControl)window.FindName("Gate");
+                Assert.True(gate.Content is IdentityPanel, gate.Content?.ToString());
+                var panel = Assert.IsType<IdentityPanel>(gate.Content);
+                T Field<T>(string name) where T : FrameworkElement => (T)panel.FindName(name);
                 void Click(string name)
                 {
-                    var button=Field<Button>(name);
+                    var button = Field<Button>(name);
                     button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    Until(()=>Field<StackPanel>("Form").IsEnabled);
+                    Until(() => Field<StackPanel>("Form").IsEnabled);
                 }
                 void Account()
                 {
                     ((Button)window.FindName("Profile")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    Until(()=>gate.Content==panel);
+                    Until(() => gate.Content == panel);
                 }
-                var secret=Guid.NewGuid().ToString();
+                var secret = Guid.NewGuid().ToString();
                 Assert.False(((Grid)window.FindName("Workspace")).IsVisible);
-                Field<TextBox>("Login").Text="owner";
-                Field<TextBox>("Display").Text="Owner";
-                Field<TextBox>("Initial").Text="Alpha";
-                Field<PasswordBox>("Secret").Password=secret;
+                Field<TextBox>("Login").Text = "owner";
+                Field<TextBox>("Display").Text = "Owner";
+                Field<TextBox>("Initial").Text = "Alpha";
+                Field<PasswordBox>("Secret").Password = secret;
                 Click("Enter");
                 Assert.Null(gate.Content);
                 Account();
-                Field<TextBox>("CompanyName").Text="Beta";
+                Field<TextBox>("CompanyName").Text = "Beta";
                 Click("AddCompany");
-                Assert.Equal("Beta",((TextBlock)window.FindName("ContextLabel")).Text);
+                Assert.Equal("Beta", ((TextBlock)window.FindName("ContextLabel")).Text);
                 Account();
-                Field<ComboBox>("Companies").SelectedIndex=0;
+                Field<ComboBox>("Companies").SelectedIndex = 0;
                 Click("Switch");
-                Assert.Equal("Alpha",((TextBlock)window.FindName("ContextLabel")).Text);
+                Assert.Equal("Alpha", ((TextBlock)window.FindName("ContextLabel")).Text);
                 Account();
                 Click("Exit");
                 Assert.False(((Grid)window.FindName("Workspace")).IsVisible);
-                Field<TextBox>("Login").Text="owner";
+                Field<TextBox>("Login").Text = "owner";
                 Click("Enter");
-                Assert.Contains("failed",Field<TextBlock>("Notice").Text);
-                Field<PasswordBox>("Secret").Password=secret;
+                Assert.Contains("failed", Field<TextBlock>("Notice").Text);
+                Field<PasswordBox>("Secret").Password = secret;
                 Click("Enter");
                 Assert.Null(gate.Content);
                 var nav = host.Services.GetRequiredService<NavigationService>();
@@ -165,6 +165,22 @@ public class ShellTests
                 Assert.Equal("#FF111B29", window.Background.ToString());
                 Account();
                 Assert.True(Field<Expander>("People").IsVisible);
+                Field<Expander>("People").IsExpanded = true;
+                Field<TextBox>("Username").Text = "Reader";
+                Field<TextBox>("FullName").Text = "Read only";
+                Field<PasswordBox>("NewSecret").Password = secret;
+                var roles = Field<ComboBox>("Assignment");
+                roles.SelectedItem = roles.Items.Cast<Role>().Single(x => x.Name == "Read-only User");
+                Click("Create");
+                Assert.Equal(2, Field<ComboBox>("Members").Items.Count);
+                Click("Exit");
+                Field<TextBox>("Login").Text = "Reader";
+                Field<PasswordBox>("Secret").Password = secret;
+                Click("Enter");
+                Assert.Null(gate.Content);
+                Account();
+                Assert.False(Field<Expander>("People").IsVisible);
+                Assert.False(Field<Expander>("Roles").IsVisible);
                 Click("Exit");
                 Assert.True(Field<Button>("Enter").IsVisible);
                 Console.WriteLine($"DPI scale {VisualTreeHelper.GetDpi(window).DpiScaleX}");
@@ -193,12 +209,12 @@ public class ShellTests
     }
 
     [Theory]
-    [InlineData("valid","ready")]
-    [InlineData("legacy","ready")]
-    [InlineData("drift","Incompatible")]
-    [InlineData("corrupt","damaged")]
-    [InlineData("locked","interrupted")]
-    [InlineData("scale","Unsupported")]
+    [InlineData("valid", "ready")]
+    [InlineData("legacy", "ready")]
+    [InlineData("drift", "Incompatible")]
+    [InlineData("corrupt", "damaged")]
+    [InlineData("locked", "interrupted")]
+    [InlineData("scale", "Unsupported")]
     public async Task StorageStatus(string fixture, string expected)
     {
         var folder = Directory.CreateTempSubdirectory();
@@ -207,32 +223,38 @@ public class ShellTests
             using var host = App.CreateHost(folder.FullName);
             var shell = host.Services.GetRequiredService<ShellViewModel>();
 
-            var path = Path.Combine(folder.FullName,"synthetic");
-            IDatabase database = new LocalDatabase(path,Path.Combine(folder.FullName,"copies"));
-            if (fixture=="corrupt") File.WriteAllText(path,"invalid file");
+            var path = Path.Combine(folder.FullName, "synthetic");
+            IDatabase database = new LocalDatabase(path, Path.Combine(folder.FullName, "copies"));
+            if (fixture == "corrupt") File.WriteAllText(path, "invalid file");
             else
             {
-                using var c = LocalDatabase.Open(path,Microsoft.Data.Sqlite.SqliteOpenMode.ReadWriteCreate);
+                using var c = LocalDatabase.Open(path, Microsoft.Data.Sqlite.SqliteOpenMode.ReadWriteCreate);
                 using var context = LocalDatabase.Context(c);
                 context.GetService<IMigrator>().Migrate(Policies.Id);
-                if (fixture=="drift") LocalDatabase.Scalar(c,"DROP TRIGGER FixedOwner");
-                if (fixture=="locked") LocalDatabase.Scalar(c,"INSERT INTO __EFMigrationsLock VALUES(1,'2026')");
-                if (fixture=="scale")
+                if (fixture == "drift") LocalDatabase.Scalar(c, "DROP TRIGGER FixedOwner");
+                if (fixture == "locked") LocalDatabase.Scalar(c, "INSERT INTO __EFMigrationsLock VALUES(1,'2026')");
+                if (fixture == "scale")
                 {
-                    context.Add(new CompanyRow {Id=Guid.NewGuid(),Version=1,Created=DateTime.UtcNow,
-                        Modified=DateTime.UtcNow,Profile=new("Synthetic",null,"US","USD",8,"UTC",1,1)});
+                    context.Add(new CompanyRow
+                    {
+                        Id = Guid.NewGuid(),
+                        Version = 1,
+                        Created = DateTime.UtcNow,
+                        Modified = DateTime.UtcNow,
+                        Profile = new("Synthetic", null, "US", "USD", 8, "UTC", 1, 1)
+                    });
                     context.SaveChanges();
                 }
             }
-            if (fixture=="valid") await database.InitializeAsync();
+            if (fixture == "valid") await database.InitializeAsync();
             await shell.InitializeAsync(database);
-            Assert.Contains(expected,shell.DatabaseStatus);
-            Assert.DoesNotContain(folder.FullName,shell.DatabaseStatus);
-            if (expected!="ready") await Assert.ThrowsAsync<StorageException>(()=>database.CheckAsync());
+            Assert.Contains(expected, shell.DatabaseStatus);
+            Assert.DoesNotContain(folder.FullName, shell.DatabaseStatus);
+            if (expected != "ready") await Assert.ThrowsAsync<StorageException>(() => database.CheckAsync());
             else
             {
-                Assert.False(await shell.RestoreAsync(database,path+".missing","invalid"));
-                Assert.Contains("Restore failed",shell.DatabaseStatus);
+                Assert.False(await shell.RestoreAsync(database, path + ".missing", "invalid"));
+                Assert.Contains("Restore failed", shell.DatabaseStatus);
                 await database.CheckAsync();
             }
         }

@@ -13,16 +13,16 @@ public static class Persistence
     public static IServiceCollection AddVault(this IServiceCollection services, string folder, string? backups = null)
     {
         return services.AddSingleton<IPasswords, Passwords>().AddSingleton(s => new LocalDatabase(Path.Combine(folder, "Data", "Vault.db"),
-                backups ?? Path.Combine(folder, "Backups"),s.GetRequiredService<IPasswords>()))
-            .AddSingleton<IAuthentication>(s=>s.GetRequiredService<LocalDatabase>())
-            .AddSingleton<IAccess>(s=>s.GetRequiredService<LocalDatabase>())
-            .AddSingleton<IAccounts>(s=>s.GetRequiredService<LocalDatabase>())
+                backups ?? Path.Combine(folder, "Backups"), s.GetRequiredService<IPasswords>()))
+            .AddSingleton<IAuthentication>(s => s.GetRequiredService<LocalDatabase>())
+            .AddSingleton<IAccess>(s => s.GetRequiredService<LocalDatabase>())
+            .AddSingleton<IAccounts>(s => s.GetRequiredService<LocalDatabase>())
             .AddSingleton<IDatabase>(s => s.GetRequiredService<LocalDatabase>())
             .AddSingleton<ICompanies>(s => s.GetRequiredService<LocalDatabase>());
     }
 }
 
-internal sealed partial class LocalDatabase(string path, string backups, IPasswords? hasher=null, TimeProvider? clock=null) : IDatabase, ICompanies
+internal sealed partial class LocalDatabase(string path, string backups, IPasswords? hasher = null, TimeProvider? clock = null) : IDatabase, ICompanies
 {
     private readonly SemaphoreSlim gate = new(1);
     private bool ready;
@@ -42,7 +42,7 @@ internal sealed partial class LocalDatabase(string path, string backups, IPasswo
         catch { db.Dispose(); throw; }
     }
 
-    private async Task<T> Run<T>(Func<T> work, bool requireReady = true, CancellationToken token = default)
+    private async Task<T> Run<T>(Func<T> work, bool requireReady = true, CancellationToken token = default, bool endSession = false)
     {
         await gate.WaitAsync(token).ConfigureAwait(false);
         try
@@ -66,14 +66,18 @@ internal sealed partial class LocalDatabase(string path, string backups, IPasswo
         {
             throw new StorageException("Storage operation failed. Check file access, space and integrity.", e);
         }
-        finally { gate.Release(); }
+        finally { if (endSession) ticket = null; gate.Release(); }
     }
 
     internal static SqliteConnection Open(string file, SqliteOpenMode mode = SqliteOpenMode.ReadWrite)
     {
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            DataSource = file, Mode = mode, Pooling = false, ForeignKeys = true, DefaultTimeout = 3
+            DataSource = file,
+            Mode = mode,
+            Pooling = false,
+            ForeignKeys = true,
+            DefaultTimeout = 3
         }.ToString());
         try
         {
@@ -121,7 +125,7 @@ internal sealed partial class LocalDatabase(string path, string backups, IPasswo
 
     public Task<DatabaseHealth> InitializeAsync() => Run(() =>
     {
-        ticket=null; ready = false;
+        ticket = null; ready = false;
         bool exists = File.Exists(path);
         string target = exists ? path : path + "." + Guid.NewGuid() + ".tmp";
         using (var connection = Open(target, exists ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadWriteCreate))
@@ -135,7 +139,7 @@ internal sealed partial class LocalDatabase(string path, string backups, IPasswo
                         Scalar(connection, "SELECT 1 FROM __EFMigrationsLock LIMIT 1") != null)
                         throw new StorageException("Migration interrupted. Review the recovery copies before retrying.");
                     Snapshot(connection, BackupReason.BeforeMigration);
-                    Upgrade(connection, ValidateSchema(connection,false));
+                    Upgrade(connection, ValidateSchema(connection, false));
                 }
                 else db.Database.Migrate();
             }
@@ -162,29 +166,29 @@ internal sealed partial class LocalDatabase(string path, string backups, IPasswo
         using var db = Context(connection);
         using var transaction = db.Database.BeginTransaction();
         ValidateSchema(connection, true, (SqliteTransaction)transaction.GetDbTransaction());
-        var q=new Query((SqliteTransaction)transaction.GetDbTransaction());
-        var actor=Require(q);
-        if(!Owner(q,actor.User)) throw Denied();
+        var q = new Query((SqliteTransaction)transaction.GetDbTransaction());
+        var actor = Require(q);
+        if (!Owner(q, actor.User)) throw Denied();
         var now = DateTime.UtcNow;
         var row = new CompanyRow { Id = Guid.NewGuid(), Profile = profile, Created = now, Modified = now, Version = 1 };
         db.Add(row);
         db.SaveChanges();
-        Seed(q,row.Id,actor.User);
+        Seed(q, row.Id, actor.User);
         transaction.Commit();
         return row.Value();
     });
 
-    public Task<T> ExecuteAsync<T>(CompanyContext context, Func<ICompanyOperation,T> operation,
+    public Task<T> ExecuteAsync<T>(CompanyContext context, Func<ICompanyOperation, T> operation,
         CancellationToken cancellation = default) => Run(() =>
     {
         using var connection = OpenLive();
         using var db = Context(connection, context.CompanyId);
         using var transaction = db.Database.BeginTransaction();
         ValidateSchema(connection, true, (SqliteTransaction)transaction.GetDbTransaction());
-        var q=new Query((SqliteTransaction)transaction.GetDbTransaction());
-        Guard(q,context.CompanyId);
+        var q = new Query((SqliteTransaction)transaction.GetDbTransaction());
+        Guard(q, context.CompanyId);
         var row = db.Set<CompanyRow>().SingleOrDefault() ?? throw new StorageException("Unknown company.");
-        var session = new CompanyOperation(db, row, p=>Guard(q,context.CompanyId,p));
+        var session = new CompanyOperation(db, row, p => Guard(q, context.CompanyId, p));
         var result = operation(session);
         if (result is Task) throw new ArgumentException("Operations must be synchronous.");
         cancellation.ThrowIfCancellationRequested();

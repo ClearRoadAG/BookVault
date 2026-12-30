@@ -19,13 +19,13 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
     private readonly string password = Guid.NewGuid().ToString();
     private async Task Authenticate(LocalDatabase database)
     {
-        if(await database.NeedsSetup()) await database.Setup("fixture","Fixture",password,null);
-        if(await database.Current()==null) Assert.True(await database.Login("fixture",password));
+        if (await database.NeedsSetup()) await database.Setup("fixture", "Fixture", password, null);
+        if (await database.Current() == null) Assert.True(await database.Login("fixture", password));
     }
     private async Task<Company> Create(CompanyProfile profile)
     {
         await Authenticate(Db);
-        var company=await Db.CreateAsync(profile);
+        var company = await Db.CreateAsync(profile);
         await Db.Switch(company.Id);
         return company;
     }
@@ -179,8 +179,14 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
         using (var db = LocalDatabase.Context(c))
         {
             db.GetService<IMigrator>().Migrate(Foundation.Id);
-            db.Add(new CompanyRow { Id = Guid.NewGuid(), Profile = Profile, Created = DateTime.UtcNow,
-                Modified = DateTime.UtcNow, Version = 1 });
+            db.Add(new CompanyRow
+            {
+                Id = Guid.NewGuid(),
+                Profile = Profile,
+                Created = DateTime.UtcNow,
+                Modified = DateTime.UtcNow,
+                Version = 1
+            });
             db.SaveChanges();
             LocalDatabase.Scalar(c, "CREATE TABLE Limits(dummy TEXT)");
         }
@@ -295,27 +301,27 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
         using (var db = LocalDatabase.Context(c))
         {
             db.GetService<IMigrator>().Migrate(Policies.Id);
-            db.Add(new CompanyRow { Id=a, Profile=Profile, Created=DateTime.UtcNow, Modified=DateTime.UtcNow, Version=2 });
+            db.Add(new CompanyRow { Id = a, Profile = Profile, Created = DateTime.UtcNow, Modified = DateTime.UtcNow, Version = 2 });
             db.AddRange(items);
             db.SaveChanges();
         }
         Assert.Equal(IdentityMigration.Id, (await Db.InitializeAsync()).Schema);
         var legacy = Assert.Single(Directory.GetFiles(Copies, "*BeforeMigration*.db"));
-        foreach (var file in new[]{legacy, await Db.BackupAsync()})
+        foreach (var file in new[] { legacy, await Db.BackupAsync() })
         {
             var info = await Db.VerifyAsync(file);
-            var target = new LocalDatabase(file+".target", Copies);
+            var target = new LocalDatabase(file + ".target", Copies);
             await target.RestoreAsync(file, info.Sha256);
             await Authenticate(target);
             await target.ExecuteAsync(new(a), s =>
             {
                 foreach (var item in items)
-                    Assert.Equal(item.Units/100m, s.FindLimit(item.Id)!.Amount);
+                    Assert.Equal(item.Units / 100m, s.FindLimit(item.Id)!.Amount);
                 return true;
             });
-            using var c = LocalDatabase.Open(file+".target");
-            Assert.Equal(8L,LocalDatabase.Scalar(c,"SELECT count(*) FROM Limits"));
-            Assert.Throws<SqliteException>(()=>LocalDatabase.Scalar(c,"UPDATE Limits SET CompanyId='other'"));
+            using var c = LocalDatabase.Open(file + ".target");
+            Assert.Equal(8L, LocalDatabase.Scalar(c, "SELECT count(*) FROM Limits"));
+            Assert.Throws<SqliteException>(() => LocalDatabase.Scalar(c, "UPDATE Limits SET CompanyId='other'"));
         }
     }
 
@@ -337,23 +343,23 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
             var sql = change;
             if (change is "REAL" or "CASCADE")
             {
-                var ddl = (string)LocalDatabase.Scalar(c,"SELECT sql FROM sqlite_schema WHERE name='Limits'")!;
-                var extras = (string)LocalDatabase.Scalar(c,"SELECT group_concat(sql,';') FROM sqlite_schema WHERE tbl_name='Limits' AND type<>'table'")!;
-                sql = "DROP TABLE Limits;" + (change=="REAL" ? ddl.Replace("Units INTEGER","Units REAL") :
-                    ddl.Replace("DELETE RESTRICT","DELETE CASCADE")) + ";" + extras;
+                var ddl = (string)LocalDatabase.Scalar(c, "SELECT sql FROM sqlite_schema WHERE name='Limits'")!;
+                var extras = (string)LocalDatabase.Scalar(c, "SELECT group_concat(sql,';') FROM sqlite_schema WHERE tbl_name='Limits' AND type<>'table'")!;
+                sql = "DROP TABLE Limits;" + (change == "REAL" ? ddl.Replace("Units INTEGER", "Units REAL") :
+                    ddl.Replace("DELETE RESTRICT", "DELETE CASCADE")) + ";" + extras;
             }
-            LocalDatabase.Scalar(c,sql);
+            LocalDatabase.Scalar(c, sql);
         }
         Alter(file);
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file)));
-        File.WriteAllText(file+".json",System.Text.Json.JsonSerializer.Serialize(info with {Sha256=hash}));
-        await Assert.ThrowsAsync<StorageException>(()=>Db.VerifyAsync(file));
-        await Assert.ThrowsAsync<StorageException>(()=>Db.RestoreAsync(file,hash));
-        Assert.Equal(info.Health,await Db.CheckAsync());
+        File.WriteAllText(file + ".json", System.Text.Json.JsonSerializer.Serialize(info with { Sha256 = hash }));
+        await Assert.ThrowsAsync<StorageException>(() => Db.VerifyAsync(file));
+        await Assert.ThrowsAsync<StorageException>(() => Db.RestoreAsync(file, hash));
+        Assert.Equal(info.Health, await Db.CheckAsync());
         Alter(FileName);
-        await Assert.ThrowsAsync<StorageException>(()=>Db.CreateAsync(Profile));
-        await Assert.ThrowsAsync<StorageException>(()=>Db.BackupAsync());
-        await Assert.ThrowsAsync<StorageException>(()=>Db.InitializeAsync());
+        await Assert.ThrowsAsync<StorageException>(() => Db.CreateAsync(Profile));
+        await Assert.ThrowsAsync<StorageException>(() => Db.BackupAsync());
+        await Assert.ThrowsAsync<StorageException>(() => Db.InitializeAsync());
     }
 
     [Fact]
@@ -363,10 +369,10 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
         var a = (await Create(Profile)).Id.ToString().ToUpperInvariant();
         var b = (await Create(Profile)).Id.ToString().ToUpperInvariant();
         using var c = LocalDatabase.Open(FileName);
-        object? Sql(string sql) => LocalDatabase.Scalar(c,sql);
-        Assert.Equal(1L,Sql("PRAGMA foreign_keys"));
+        object? Sql(string sql) => LocalDatabase.Scalar(c, sql);
+        Assert.Equal(1L, Sql("PRAGMA foreign_keys"));
         Sql($"INSERT INTO Limits VALUES('{a}','id','USD',2,123)");
-        foreach(var fk in new[]{1,0})
+        foreach (var fk in new[] { 1, 0 })
         {
             Sql($"PRAGMA foreign_keys={fk}");
             foreach (var sql in new[]{
@@ -379,40 +385,40 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
                 $"INSERT INTO Limits VALUES('{b}','bad','JPY',0,1)",
                 $"DELETE FROM Companies WHERE Id='{a}'",
                 "DELETE FROM LimitOwners", "UPDATE LimitOwners SET CompanyId='other'"})
-                Assert.Throws<SqliteException>(()=>Sql(sql));
+                Assert.Throws<SqliteException>(() => Sql(sql));
             Sql("BEGIN; UPDATE Limits SET Units=0; DELETE FROM Limits");
-            Assert.Throws<SqliteException>(()=>Sql($"INSERT INTO Limits VALUES('{b}','id','USD',2,0)"));
+            Assert.Throws<SqliteException>(() => Sql($"INSERT INTO Limits VALUES('{b}','id','USD',2,0)"));
             Sql("ROLLBACK");
-            Assert.Equal(123L,Sql($"SELECT Units FROM Limits WHERE CompanyId='{a}'"));
+            Assert.Equal(123L, Sql($"SELECT Units FROM Limits WHERE CompanyId='{a}'"));
         }
         Sql($"DELETE FROM Limits; DELETE FROM Companies WHERE Id='{a}'");
-        Assert.Equal(1L,Sql("SELECT count(*) FROM Companies"));
+        Assert.Equal(1L, Sql("SELECT count(*) FROM Companies"));
     }
 
     [Fact]
     public async Task RollbackMidMigrationOnAmbiguousKeys()
     {
-        using (var c = LocalDatabase.Open(FileName,SqliteOpenMode.ReadWriteCreate))
+        using (var c = LocalDatabase.Open(FileName, SqliteOpenMode.ReadWriteCreate))
         using (var db = LocalDatabase.Context(c))
         {
             db.GetService<IMigrator>().Migrate(Policies.Id);
             var a = Guid.NewGuid();
-            db.Add(new CompanyRow {Id=a,Profile=Profile,Created=DateTime.UtcNow,Modified=DateTime.UtcNow,Version=1});
+            db.Add(new CompanyRow { Id = a, Profile = Profile, Created = DateTime.UtcNow, Modified = DateTime.UtcNow, Version = 1 });
             db.SaveChanges();
-            LocalDatabase.Scalar(c,$"""
+            LocalDatabase.Scalar(c, $"""
                 INSERT INTO Limits VALUES('{a.ToString().ToUpperInvariant()}','ABC','USD',2,9007199254740993);
                 INSERT INTO Limits SELECT CompanyId,'abc',Currency,Precision,1 FROM Limits;
                 """);
         }
-        var error = await Assert.ThrowsAsync<StorageException>(()=>Db.InitializeAsync());
-        Assert.Equal(19,Assert.IsType<SqliteException>(error.InnerException).SqliteErrorCode);
+        var error = await Assert.ThrowsAsync<StorageException>(() => Db.InitializeAsync());
+        Assert.Equal(19, Assert.IsType<SqliteException>(error.InnerException).SqliteErrorCode);
         using var check = LocalDatabase.Open(FileName);
-        Assert.Equal(Policies.Id,LocalDatabase.Scalar(check,"SELECT max(MigrationId) FROM __EFMigrationsHistory"));
-        Assert.Equal(0L,LocalDatabase.Scalar(check,"SELECT count(*) FROM sqlite_schema WHERE name='LimitOwners'"));
-        Assert.Equal(9007199254740994L,LocalDatabase.Scalar(check,"SELECT sum(Units) FROM Limits"));
-        var backup = Assert.Single(Directory.GetFiles(Copies,"*BeforeMigration*.db"));
-        Assert.Equal(Policies.Id,(await Db.VerifyAsync(backup)).Health.Schema);
-        await Assert.ThrowsAsync<StorageException>(()=>Db.CheckAsync());
+        Assert.Equal(Policies.Id, LocalDatabase.Scalar(check, "SELECT max(MigrationId) FROM __EFMigrationsHistory"));
+        Assert.Equal(0L, LocalDatabase.Scalar(check, "SELECT count(*) FROM sqlite_schema WHERE name='LimitOwners'"));
+        Assert.Equal(9007199254740994L, LocalDatabase.Scalar(check, "SELECT sum(Units) FROM Limits"));
+        var backup = Assert.Single(Directory.GetFiles(Copies, "*BeforeMigration*.db"));
+        Assert.Equal(Policies.Id, (await Db.VerifyAsync(backup)).Health.Schema);
+        await Assert.ThrowsAsync<StorageException>(() => Db.CheckAsync());
     }
 
     [Theory]
@@ -420,17 +426,17 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
     [InlineData("trigger")]
     public async Task OriginalPoliciesDriftRejectedBeforeUpgrade(string kind)
     {
-        using (var c = LocalDatabase.Open(FileName,SqliteOpenMode.ReadWriteCreate))
+        using (var c = LocalDatabase.Open(FileName, SqliteOpenMode.ReadWriteCreate))
         using (var db = LocalDatabase.Context(c))
         {
             db.GetService<IMigrator>().Migrate(Policies.Id);
-            string Ddl(string name) => (string)LocalDatabase.Scalar(c,$"SELECT sql FROM sqlite_schema WHERE name='{name}'")!;
-            LocalDatabase.Scalar(c,kind=="REAL"
-                ? "DROP TABLE Limits;"+Ddl("Limits").Replace("Units INTEGER","Units REAL")+";"+Ddl("FixedOwner")
+            string Ddl(string name) => (string)LocalDatabase.Scalar(c, $"SELECT sql FROM sqlite_schema WHERE name='{name}'")!;
+            LocalDatabase.Scalar(c, kind == "REAL"
+                ? "DROP TABLE Limits;" + Ddl("Limits").Replace("Units INTEGER", "Units REAL") + ";" + Ddl("FixedOwner")
                 : "DROP TRIGGER FixedOwner; CREATE TRIGGER FixedOwner AFTER UPDATE ON Limits BEGIN SELECT 1; END");
         }
         var original = File.ReadAllBytes(FileName);
-        await Assert.ThrowsAsync<StorageException>(()=>Db.InitializeAsync());
-        Assert.Equal(original,File.ReadAllBytes(FileName));
+        await Assert.ThrowsAsync<StorageException>(() => Db.InitializeAsync());
+        Assert.Equal(original, File.ReadAllBytes(FileName));
     }
 }

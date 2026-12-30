@@ -17,12 +17,12 @@ internal sealed partial class LocalDatabase
         """;
 
     // Derive trusted DDL from the shipped migrations, never from the candidate.
-    private static readonly Lazy<Dictionary<string,string[]>> Expected = new(() =>
+    private static readonly Lazy<Dictionary<string, string[]>> Expected = new(() =>
     {
         using var c = Open(":memory:", SqliteOpenMode.ReadWriteCreate);
         using var context = Context(c);
-        var result = new Dictionary<string,string[]>();
-        foreach (var id in new[]{Foundation.Id, Policies.Id, Integrity.Id, IdentityMigration.Id})
+        var result = new Dictionary<string, string[]>();
+        foreach (var id in new[] { Foundation.Id, Policies.Id, Integrity.Id, IdentityMigration.Id })
         {
             context.GetService<IMigrator>().Migrate(id);
             result.Add(id, Rows(c, Catalog));
@@ -39,7 +39,7 @@ internal sealed partial class LocalDatabase
         var history = Rows(c, "SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId", transaction);
         if (history.Any(id => string.CompareOrdinal(id, IdentityMigration.Id) > 0))
             throw new StorageException("Newer database version. Check for an application update.");
-        if (!history.SequenceEqual(Expected.Value.Keys.Where(id => string.CompareOrdinal(id,version)<=0)))
+        if (!history.SequenceEqual(Expected.Value.Keys.Where(id => string.CompareOrdinal(id, version) <= 0)))
             throw new StorageException("Unsupported migration history.");
         return version;
     }
@@ -55,9 +55,9 @@ internal sealed partial class LocalDatabase
                     unsupported++;
         if (unsupported > 0)
             throw new StorageException($"Unsupported currency scale in {unsupported} company profiles. Review before migration.");
-        if (version != Foundation.Id && Scalar(c,"SELECT 1 FROM Limits WHERE typeof(Units)<>'integer' LIMIT 1") != null)
+        if (version != Foundation.Id && Scalar(c, "SELECT 1 FROM Limits WHERE typeof(Units)<>'integer' LIMIT 1") != null)
             throw new StorageException("Invalid financial storage.");
-        if ((version == Integrity.Id || version == IdentityMigration.Id) && Scalar(c,"""
+        if ((version == Integrity.Id || version == IdentityMigration.Id) && Scalar(c, """
             SELECT 1 FROM Limits l WHERE NOT EXISTS
               (SELECT 1 FROM LimitOwners o WHERE o.Id=l.Id AND o.CompanyId=l.CompanyId) LIMIT 1
             """) != null)
@@ -76,7 +76,7 @@ internal sealed partial class LocalDatabase
             while (r.Read())
             {
                 companies++;
-                for (int i=0;i<r.FieldCount;i++)
+                for (int i = 0; i < r.FieldCount; i++)
                     Append(System.Text.Json.JsonSerializer.Serialize(r.GetValue(i) is DBNull ? null : r.GetValue(i)));
             }
         string owner = "";
@@ -106,10 +106,10 @@ internal sealed partial class LocalDatabase
     {
         if (Scalar(c, "SELECT 1 FROM __EFMigrationsLock LIMIT 1") != null)
             throw new StorageException("Migration interrupted. Review the recovery copies before retrying.");
-        var before = Fingerprint(c,version);
+        var before = Fingerprint(c, version);
         using var context = Context(c);
         context.Database.Migrate();
-        if (Inspect(c).Schema != IdentityMigration.Id || Fingerprint(c,IdentityMigration.Id) != before)
+        if (Inspect(c).Schema != IdentityMigration.Id || Fingerprint(c, IdentityMigration.Id) != before)
             throw new StorageException("Migration verification failed. Retain the pre-migration backup.");
     }
 }

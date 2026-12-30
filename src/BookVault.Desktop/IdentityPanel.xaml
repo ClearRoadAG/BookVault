@@ -49,6 +49,9 @@
       <Expander x:Name="People" Header="Users and memberships" Margin="0,15" Foreground="{DynamicResource Ink}">
        <StackPanel>
         <TextBlock Text="Search by username or display name"/><TextBox x:Name="Search" AutomationProperties.Name="Search"/>
+        <ComboBox x:Name="Filter" SelectedIndex="0" AutomationProperties.Name="Account filter">
+         <ComboBoxItem Content="All accounts"/><ComboBoxItem Content="Enabled accounts"/><ComboBoxItem Content="Disabled accounts"/><ComboBoxItem Content="Removed memberships"/>
+        </ComboBox>
         <Button x:Name="Find" Content="Search members" Click="Run"/>
         <ComboBox x:Name="Members" DisplayMemberPath="Login" SelectionChanged="SelectMember" AutomationProperties.Name="Members"/>
         <TextBlock x:Name="Status" TextWrapping="Wrap"/>
