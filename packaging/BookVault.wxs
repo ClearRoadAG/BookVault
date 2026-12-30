@@ -1,0 +1,24 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="BookVault" Manufacturer="$(Publisher)" Version="$(V)" ProductCode="$(Product)"
+           UpgradeCode="D618BC4D-C658-4396-81B3-B3E3074181BE" Scope="perMachine" InstallerVersion="500">
+    <MajorUpgrade Schedule="afterInstallExecute" DowngradeErrorMessage="A newer BookVault is installed." />
+    <Upgrade Id="D618BC4D-C658-4396-81B3-B3E3074181BE">
+      <UpgradeVersion Minimum="$(V)" Maximum="$(V)" IncludeMinimum="yes" IncludeMaximum="yes"
+                      OnlyDetect="yes" Property="BV_EQUAL" />
+    </Upgrade>
+    <Launch Condition="Installed OR NOT BV_EQUAL" Message="Use the original media for maintenance." />
+    <Launch Condition="NOT RollbackDisabled" Message="Windows Installer rollback must be enabled." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="BookVault"/>
+    </StandardDirectory>
+    <Feature Id="Desktop">
+      <ComponentGroupRef Id="Payload"/>
+    </Feature>
+  </Package>
+  <Fragment>
+    <ComponentGroup Id="Payload" Directory="INSTALLFOLDER">
+      <?include Payload.wxi ?>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

@@ -2,6 +2,7 @@ using BookVault.Application;
 using BookVault.Infrastructure;
 using System.Diagnostics;
 using System.IO;
+using Microsoft.Data.Sqlite;
 using static BookVault.Application.Work;
 
 public sealed partial class IdentityTests
@@ -26,6 +27,30 @@ public sealed partial class IdentityTests
         Assert.False(File.Exists(path));
         timer.Restart();
         Assert.Equal(info.Health, await fresh.RecoverFreshAsync(file, info.Sha256.ToLowerInvariant()));
+        // Compare before login adds new audit rows. Never print credential material.
+        using (var restored = new SqliteConnection(new SqliteConnectionStringBuilder
+               { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString()))
+        {
+            restored.Open();
+            using var check = restored.CreateCommand();
+            check.CommandText = "ATTACH DATABASE $snapshot AS saved";
+            check.Parameters.AddWithValue("$snapshot", file);
+            check.ExecuteNonQuery();
+            check.CommandText = "SELECT COUNT(*) FROM saved.Users s JOIN main.Users m USING(Id) WHERE s.Stamp=m.Stamp";
+            Assert.Equal(0L, check.ExecuteScalar());
+            foreach (var table in new[] { "SecurityEvents", "Companies", "Users", "Roles", "Members", "Grants", "Setup" })
+            {
+                var columns = table == "Users"
+                    ? "Id,Login,Display,Email,Digest,Enabled,Created,Modified,Changed,LastLogin,Failures,Retry"
+                    : "*";
+                check.CommandText = $"""
+                    SELECT EXISTS(SELECT 1 FROM saved.{table})
+                       AND NOT EXISTS(SELECT {columns} FROM saved.{table} EXCEPT SELECT {columns} FROM main.{table})
+                       AND NOT EXISTS(SELECT {columns} FROM main.{table} EXCEPT SELECT {columns} FROM saved.{table})
+                    """;
+                Assert.True((long)check.ExecuteScalar()! == 1, table);
+            }
+        }
         output.WriteLine($"M8 fresh recovery {timer.ElapsedMilliseconds} ms");
         Assert.Null(await fresh.Current());
         for (int i = 0; i < 2; i++)
