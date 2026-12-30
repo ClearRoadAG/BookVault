@@ -33,8 +33,11 @@ public static class Reports
             return h.Where(e=>e.Input.Date>=from).Reverse().Select(e=>new Figure(e.Input.Number,
                 $"{e.Input.Action} {e.Party} {e.Input.Reference}",Balance:e.Total,Source:e.Input.Number,Date:e.Input.Date,Document:e.Document)).ToArray();
         if(report==Statement.Taxes)
+        {
+            var sales=h.Where(e=>e.Input.Action==Work.Invoice).Select(e=>e.Document).ToHashSet();
             return posted.Where(e=>e.Input.Date>=from).SelectMany(e=>e.Taxes.Select(t=>new Figure(t.Code,
-                $"{t.Class} {t.Percent}% · {e.Party}",Balance:t.Value,Source:e.Input.Number,Date:e.Input.Date,Document:e.Document))).ToArray();
+                $"{(sales.Contains(e.Document)?"Output":"Purchase")} · {t.Class} {t.Percent}% · {e.Party}",Balance:t.Value,Source:e.Input.Number,Date:e.Input.Date,Document:e.Document))).ToArray();
+        }
         if(report is Statement.Customers or Statement.Vendors or Statement.Receivables or Statement.Payables
             or Statement.CustomerBalances or Statement.VendorBalances or Statement.PartyStatement)
         {

@@ -56,6 +56,8 @@ public sealed partial class IdentityTests
         Assert.Contains("Total 125",invoice);
         Assert.StartsWith("%PDF-1.4",System.Text.Encoding.Latin1.GetString(Output.Pdf(invoice)));
         Assert.Contains("677.5",Output.Rows("Trial",Rows(TrialBalance),true));
+        Assert.Contains(Rows(Taxes),r=>r.Description.StartsWith("Output") && r.Balance==5);
+        Assert.Contains(Rows(Taxes),r=>r.Description.StartsWith("Purchase") && r.Balance==2.5m);
         Assert.Equal(125,Rows(Receivables).Last().Balance);
         Assert.Equal(52.5m,Rows(Payables).Last().Balance);
         Assert.Equal(70,Rows(ProfitAndLoss).Last().Balance);

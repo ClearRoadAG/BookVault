@@ -13,7 +13,7 @@
     <TextBox x:Name="Code" Width="90" ToolTip="Account or party number for detail" AutomationProperties.Name="Detail number"/>
     <Button Content="_Run" Click="Run"/>
    </WrapPanel>
-   <TextBlock Style="{DynamicResource Body}" Text="From / through · Enter a number for Account Transactions or Party Statement. Select a row to inspect its source."/>
+   <TextBlock Style="{DynamicResource Body}" Text="From / through · Enter a number for Account Transactions or Party Statement. Select a row to inspect its source. Search filters this grid only. Exports include the entire report."/>
    <WrapPanel Margin="0,8">
     <TextBlock Text="Search  " VerticalAlignment="Center"/>
     <TextBox x:Name="Search" Width="180" TextChanged="Filter" AutomationProperties.Name="Search results"/>

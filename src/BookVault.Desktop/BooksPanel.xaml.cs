@@ -55,10 +55,13 @@ public partial class BooksPanel : UserControl
             var to=DateOnly.FromDateTime(End.SelectedDate??DateTime.MaxValue);
             if(from>to) throw new ArgumentException("Check period.");
             var report=(Statement)View.SelectedItem;
-            var code=Code.Text.Trim();
+            var code=report is Statement.PartyStatement or Statement.AccountTransactions?Code.Text.Trim():"";
+            if(code=="" && report is Statement.PartyStatement or Statement.AccountTransactions)
+                throw new ArgumentException("Enter an account or party number beside the dates.");
             data=await service.Book(company,data.Revision,command);
             var snapshot=data;
             var rows=await Task.Run(()=>snapshot.Report(report,from,to,code));
+            data=snapshot;
             shown=report;
             Caption.Text=$"{name} · {data.Currency} · {shown} {code} · {from:yyyy-MM-dd} to {to:yyyy-MM-dd}";
             Grid.ItemsSource=rows;
@@ -146,7 +149,7 @@ public partial class BooksPanel : UserControl
         if(op is Tax or Payment or Credit or Journal or Opening) Box("Amount",op==Tax?"Rate (%)":"Amount");
         if(op is Invoice or Bill)
         {
-            lines=new DataGrid{ItemsSource=new System.Collections.ObjectModel.ObservableCollection<Line>{new()},Height=155,Width=550};
+            lines=new DataGrid{HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,ItemsSource=new System.Collections.ObjectModel.ObservableCollection<Line>{new()},Height=155,Width=Math.Clamp(ActualWidth-90,300,760)};
             Add("Lines",lines,"Lines · discount in currency · comma-separated tax codes or blank for exempt");
         }
     }
@@ -164,8 +167,8 @@ public partial class BooksPanel : UserControl
                 TextOf("Registration"),inputs.ContainsKey("Terms")?int.Parse(TextOf("Terms")):0,Amount("Limit"),TextOf("Party"),Date("Due"),
                 TextOf("Reference"),TextOf("Account"),TextOf("Offset"),Amount("Amount"),
                 lines?.ItemsSource.Cast<Line>().Select(l=>new Item(l.Description,l.Account,Number(l.Quantity),Number(l.Price),Number(l.Discount),l.Taxes,l.Inclusive)).ToArray());
-            var source=data.Events.FirstOrDefault(e=>e.Input.Number==(opNumber(c)) && e.Legs.Length>0);
-            static string opNumber(Command command)=>command.Action==Reverse?command.Reference:command.Number;
+            var original=c.Action==Reverse?c.Reference:c.Number;
+            var source=data.Events.FirstOrDefault(e=>e.Input.Number==original && e.Legs.Length>0);
             var amount=c.Action is Approve or Post or Reverse?source?.Total:c.Amount;
             var summary=c.Action is Approve or Post or Reverse?$"{source?.Party} · {source?.Input.Date:d} · {amount}":
                 c.Action is Account or Customer or Vendor?$"{c.Name} · {(c.Inactive?"Deactivate":"Active")}":
@@ -185,7 +188,7 @@ public partial class BooksPanel : UserControl
             var selected=Grid.SelectedItem as Figure;
             var snapshot=data;
             var caption=Caption.Text;
-            var rows=Grid.Items.Cast<Figure>().ToArray();
+            var rows=(Figure[])Grid.ItemsSource;
             var content=await Task.Run(()=>action.Contains("invoice",StringComparison.OrdinalIgnoreCase)?
                 Output.Invoice(snapshot,name,selected?.Document):Output.Rows(caption,rows,action=="CSV"));
             if(!IsLoaded) return;

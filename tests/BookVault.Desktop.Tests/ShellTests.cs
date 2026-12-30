@@ -141,6 +141,14 @@ public class ShellTests
                     var labels = Children(window).OfType<TextBlock>().Where(t => t.IsVisible).ToList();
                     Assert.Contains(labels, t => t.FontSize == 32 && t.Text == page.Title);
                     Assert.Contains(labels, t => t.Text == page.Description);
+                    if(page.Title is "Customers" or "Vendors" or "Sales" or "Purchases" or "Accounting" or "Reports")
+                    {
+                        var books=Assert.Single(Children(window).OfType<BooksPanel>());
+                        Until(()=>books.IsEnabled);
+                        Assert.Contains("Revision 0",((TextBlock)books.FindName("Status")).Text);
+                        Assert.Contains("Alpha",((TextBlock)books.FindName("Caption")).Text);
+                        Assert.NotNull(((DataGrid)books.FindName("Grid")).ItemsSource);
+                    }
                     if (page.Title == "Sales")
                     {
                         var sales = Assert.Single(Children(window).OfType<SalesPanel>());

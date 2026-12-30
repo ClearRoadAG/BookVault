@@ -27,4 +27,3 @@ internal sealed class BooksMigration : Migration
             BEGIN SELECT RAISE(ABORT,'Immutable books'); END;
         """);
 }
-
