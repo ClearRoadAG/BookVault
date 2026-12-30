@@ -3,14 +3,15 @@ using BookVault.Domain;
 
 namespace BookVault.Infrastructure;
 
-internal sealed class CompanyOperation(VaultContext db, CompanyRow row) : ICompanyOperation
+internal sealed class CompanyOperation(VaultContext db, CompanyRow row, Action<string> guard) : ICompanyOperation
 {
     public bool Cancelled { get; private set; }
     public void Rollback() => Cancelled = true;
-    public Company Current => row.Value();
+    public Company Current { get { guard("company.view"); return row.Value(); } }
 
     public void Update(CompanyProfile profile)
     {
+        guard("company.manage");
         profile.Validate();
         if (profile.Currency != row.Profile.Currency || profile.Precision != row.Profile.Precision)
             throw new ArgumentException("Base currency and scale are fixed.");
@@ -22,6 +23,7 @@ internal sealed class CompanyOperation(VaultContext db, CompanyRow row) : ICompa
 
     public void AddLimit(CompanyLimit limit)
     {
+        guard("settings.manage");
         if (limit.CompanyId != row.Id || limit.Id == Guid.Empty || limit.Currency != row.Profile.Currency)
             throw new ArgumentException("Invalid company, identifier or currency.");
         int scale = row.Profile.Precision;
@@ -31,6 +33,7 @@ internal sealed class CompanyOperation(VaultContext db, CompanyRow row) : ICompa
 
     public CompanyLimit? FindLimit(Guid id)
     {
+        guard("company.view");
         var item = db.Set<LimitRow>().SingleOrDefault(l => l.Id == id);
         return item == null ? null : new(item.CompanyId, id, item.Currency, Money.Decode(item.Units, item.Precision));
     }

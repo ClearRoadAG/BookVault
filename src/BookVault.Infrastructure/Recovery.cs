@@ -11,8 +11,18 @@ internal sealed partial class LocalDatabase
     public Task<string> BackupAsync(BackupReason reason = BackupReason.Manual) => Run(() =>
     {
         using var db = OpenLive();
+        RequireMaintenance(db);
         return Snapshot(db, reason);
     });
+
+    private void RequireMaintenance(SqliteConnection db)
+    {
+        if(Scalar(db,"SELECT max(MigrationId) FROM __EFMigrationsHistory") is not IdentityMigration.Id ||
+            Scalar(db,"SELECT 1 FROM Setup")==null) return;
+        using var tx=db.BeginTransaction();
+        var q=new Query(tx);
+        if(!Owner(q,Require(q).User)) throw Denied();
+    }
 
     private string Snapshot(SqliteConnection db, BackupReason reason)
     {
@@ -85,6 +95,10 @@ internal sealed partial class LocalDatabase
             using var current = Open(path);
             if (Inspect(current, false).Installation != expected.Installation || Owners(current).Except(owners).Any())
                 throw new StorageException("Restore would replace unrelated data.");
+            RequireMaintenance(current);
+            if(Scalar(current,"SELECT max(MigrationId) FROM __EFMigrationsHistory") is IdentityMigration.Id &&
+               Scalar(current,"SELECT Owner FROM Setup") is string owner && owner!=Scalar(source,"SELECT Owner FROM Setup") as string)
+                throw new StorageException("Restore requires the same setup owner.");
             Snapshot(current, BackupReason.BeforeRestore);
         }
         ticket=null; ready = false;
