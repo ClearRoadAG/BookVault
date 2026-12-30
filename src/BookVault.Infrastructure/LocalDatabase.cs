@@ -1,3 +1,4 @@
+using IDatabase = BookVault.Application.IDatabase;
 using Microsoft.EntityFrameworkCore.Storage;
 using BookVault.Application;
 using BookVault.Domain;
@@ -183,6 +184,7 @@ internal sealed partial class LocalDatabase(string path, string backups) : IData
         return result;
     }, token: cancellation);
 }
+
 
 
 
