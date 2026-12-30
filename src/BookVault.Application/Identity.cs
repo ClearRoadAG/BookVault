@@ -13,7 +13,7 @@ public static class Permissions
     public static IReadOnlyList<string> All { get; } = Array.AsReadOnly<string>([
         "company.view","company.manage","users.view","users.manage","roles.view","roles.manage",
         "customers.view","vendors.view","transactions.view","transactions.create","transactions.edit",
-        "transactions.delete","reports.view","settings.manage"]);
+        "transactions.delete","reports.view","settings.manage","imports.manage"]);
 }
 
 public interface IPasswords
