@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using BookVault.Application;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
+
 
 namespace BookVault.Infrastructure;
 
@@ -65,12 +65,10 @@ internal sealed partial class LocalDatabase
         {
             using var source = Open(staged, SqliteOpenMode.ReadWriteCreate);
             original.BackupDatabase(source);
-            if (info.Health.Schema == Foundation.Id)
-            {
-                using var context = Context(source);
-                context.Database.Migrate();
-            }
-            var expected = info.Health with { Schema = Policies.Id };
+            if (Inspect(source, false) != info.Health)
+                throw new StorageException("Staged backup mismatch.");
+            if (info.Health.Schema != Integrity.Id) Upgrade(source, info.Health.Schema);
+            var expected = info.Health with { Schema = Integrity.Id };
             if (Inspect(source) != expected || !Owners(original).SequenceEqual(Owners(source)))
                 throw new StorageException("Recovery copy validation failed.");
             return Install(source, expected);
@@ -94,10 +92,13 @@ internal sealed partial class LocalDatabase
             source.BackupDatabase(destination);
         using var reopened = Open(path);
         var health = Inspect(reopened);
-        if (health != expected || !owners.SequenceEqual(Owners(reopened)))
+        if (health != expected || !owners.SequenceEqual(Owners(reopened)) ||
+            Fingerprint(source, Integrity.Id) != Fingerprint(reopened, Integrity.Id))
             throw new StorageException("Restore verification failed. Keep the recovery copies.");
         installation = health.Installation;
         ready = true;
         return health;
     }
 }
+
+
