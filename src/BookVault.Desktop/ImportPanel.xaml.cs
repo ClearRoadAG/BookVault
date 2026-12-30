@@ -82,6 +82,7 @@ public partial class ImportPanel : UserControl
         preview=p; DataContext=new ImportViewModel(p.Rows,p.Checks);
         Message.Text=p.Summary+" · "+string.Join(", ",p.Sheets);
     });
+    void ShowAvailability(object sender,DependencyPropertyChangedEventArgs e)=>((Button)sender).Opacity=(bool)e.NewValue?1:0.55;
     void Cancel(object sender,RoutedEventArgs e)=>running?.Cancel();
     async void Confirm(object sender,RoutedEventArgs e)=>await Run(async ()=>{
         if(preview==null || JsonSerializer.Serialize(Read())!=JsonSerializer.Serialize(preview.Profile))

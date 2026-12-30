@@ -12,7 +12,7 @@ using System.IO;
 using System.Text;
 using Xunit.Abstractions;
 
-public sealed class IdentityTests(ITestOutputHelper output) : IDisposable
+public sealed partial class IdentityTests(ITestOutputHelper output) : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory();
     private readonly string secret = Guid.NewGuid().ToString();

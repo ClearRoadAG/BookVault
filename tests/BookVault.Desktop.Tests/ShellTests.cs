@@ -141,6 +141,11 @@ public class ShellTests
                     var labels = Children(window).OfType<TextBlock>().Where(t => t.IsVisible).ToList();
                     Assert.Contains(labels, t => t.FontSize == 32 && t.Text == page.Title);
                     Assert.Contains(labels, t => t.Text == page.Description);
+                    if(page.Title=="Data Import"){
+                        var imports=Assert.Single(Children(window).OfType<ImportPanel>());
+                        Assert.False(((Button)imports.FindName("Commit")).IsEnabled);
+                        Assert.True(((TextBox)imports.FindName("Columns")).IsVisible);
+                    }
                 }
                 var shell = host.Services.GetRequiredService<ShellViewModel>();
 

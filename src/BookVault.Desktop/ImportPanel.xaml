@@ -16,6 +16,7 @@
   <Border Style="{DynamicResource Card}">
    <StackPanel x:Name="Options">
     <TextBlock Style="{DynamicResource Heading}" Text="Historical records"/>
+    <TextBlock Style="{DynamicResource Body}" Text="Import records from external files."/>
     <TextBlock Style="{DynamicResource Body}" Text="Review source values and controls before saving history. No ledger entries will be posted."/>
     <WrapPanel Margin="0,12">
      <Button Content="Choose file" Click="Choose"/>
@@ -46,7 +47,7 @@
   <TextBlock Text="Reconciliation" FontSize="19" Margin="0,14,0,6"/>
   <DataGrid ItemsSource="{Binding Checks}" Height="150" AutomationProperties.Name="Control results"/>
   <CheckBox x:Name="Repeated" Foreground="{DynamicResource Ink}" Margin="0,12" Content="I reviewed all probable duplicates and confirm they are separate events."/>
-  <Button x:Name="Commit" Content="Confirm historical import" IsEnabled="False" Click="Confirm"/>
+  <Button x:Name="Commit" IsEnabledChanged="ShowAvailability" Content="Confirm historical import" IsEnabled="False" Click="Confirm"/>
   <TextBlock Text="Previous imports" FontSize="19" Margin="0,18,0,6"/>
   <DataGrid x:Name="History" Height="145" AutomationProperties.Name="Previous imports"/>
   <Button Content="Inspect selected import" Click="Review"/>
