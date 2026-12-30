@@ -80,3 +80,42 @@ internal sealed class Policies : Migration
     protected override void Down(MigrationBuilder migration) => migration.Sql("DROP TABLE Limits");
 }
 
+
+internal static class Ownership
+{
+    // Keep the binding even after deletion. REPLACE can implicitly delete without firing delete triggers.
+    internal const string Rules = """
+        CREATE TABLE LimitOwners(Id TEXT PRIMARY KEY, CompanyId TEXT NOT NULL) STRICT;
+        INSERT INTO LimitOwners SELECT Id,CompanyId FROM Limits;
+        CREATE TRIGGER RememberOwner BEFORE INSERT ON LimitOwners
+          WHEN EXISTS(SELECT 1 FROM LimitOwners WHERE Id=NEW.Id)
+          BEGIN SELECT RAISE(ABORT,'Owner already registered'); END;
+        CREATE TRIGGER KeepOwner BEFORE DELETE ON LimitOwners
+          BEGIN SELECT RAISE(ABORT,'Permanent binding'); END;
+        CREATE TRIGGER FreezeOwner BEFORE UPDATE ON LimitOwners
+          BEGIN SELECT RAISE(ABORT,'Permanent binding'); END;
+        CREATE TRIGGER BindLimit BEFORE INSERT ON Limits BEGIN
+          SELECT RAISE(ABORT,'Invalid owner') WHERE
+            EXISTS(SELECT 1 FROM LimitOwners WHERE Id=NEW.Id AND CompanyId<>NEW.CompanyId)
+            OR NOT EXISTS(SELECT 1 FROM Companies WHERE Id=NEW.CompanyId
+              AND Profile_Currency=NEW.Currency AND Profile_Precision=NEW.Precision);
+        END;
+        CREATE TRIGGER RecordOwner AFTER INSERT ON Limits
+          WHEN NOT EXISTS(SELECT 1 FROM LimitOwners WHERE Id=NEW.Id)
+          BEGIN INSERT INTO LimitOwners VALUES(NEW.Id,NEW.CompanyId); END;
+        CREATE TRIGGER LimitIdentity BEFORE UPDATE ON Limits
+          WHEN NEW.Id<>OLD.Id OR NEW.CompanyId<>OLD.CompanyId
+            OR NEW.Currency<>OLD.Currency OR NEW.Precision<>OLD.Precision
+          BEGIN SELECT RAISE(ABORT,'Immutable limit identity'); END;
+        CREATE TRIGGER CompanyIdentity BEFORE UPDATE ON Companies
+          WHEN NEW.Id<>OLD.Id OR NEW.Profile_Currency<>OLD.Profile_Currency
+            OR NEW.Profile_Precision<>OLD.Profile_Precision
+          BEGIN SELECT RAISE(ABORT,'Immutable company identity'); END;
+        CREATE TRIGGER ParentDelete BEFORE DELETE ON Companies
+          WHEN EXISTS(SELECT 1 FROM Limits WHERE CompanyId=OLD.Id)
+          BEGIN SELECT RAISE(ABORT,'Company in use'); END;
+        CREATE TRIGGER ParentInsert BEFORE INSERT ON Companies
+          WHEN EXISTS(SELECT 1 FROM Companies WHERE Id=NEW.Id)
+          BEGIN SELECT RAISE(ABORT,'Duplicate company'); END;
+        """;
+}
