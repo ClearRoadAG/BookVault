@@ -116,7 +116,7 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
     {
         await Db.InitializeAsync();
         foreach (var (currency, scale, amount) in new[] { ("JPY",0,9223372036854775807m),
-            ("KWD",3,-1.005m), ("USD",2,Enumerable.Repeat(.01m,1000).Sum()), ("USD",8,.00000001m) })
+            ("KWD",3,-1.005m), ("USD",2,Enumerable.Repeat(.01m,1000).Sum()), ("TST",8,.00000001m) })
         {
             var a = await Db.CreateAsync(Profile with { Currency = currency, Precision = scale });
             var item = new CompanyLimit(a.Id, Guid.NewGuid(), currency, amount);
@@ -173,16 +173,12 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
             Assert.Equal(1L, LocalDatabase.Scalar(c, "SELECT count(*) FROM __EFMigrationsHistory"));
             LocalDatabase.Scalar(c, "DROP TABLE Limits");
         }
-        Assert.Equal(1, (await Db.InitializeAsync()).Companies);
-        using (var c = LocalDatabase.Open(FileName))
-        using (var db = LocalDatabase.Context(c))
-            db.GetService<IMigrator>().Migrate(Foundation.Id);
-        var earlier = Directory.GetFiles(Copies);
+        var earlier = Directory.Exists(Copies) ? Directory.GetFiles(Copies) : [];
         Assert.Equal(1, (await Db.InitializeAsync()).Companies);
         var previous = Directory.GetFiles(Copies, "*BeforeMigration*.db").Except(earlier).Single();
         var verified = await Db.VerifyAsync(previous);
         Assert.Equal(Foundation.Id, verified.Health.Schema);
-        Assert.Equal(Policies.Id, (await Db.RestoreAsync(previous, verified.Sha256)).Schema);
+        Assert.Equal(Integrity.Id, (await Db.RestoreAsync(previous, verified.Sha256)).Schema);
         Assert.Equal(1, (await Db.InitializeAsync()).Companies);
         using (var c = LocalDatabase.Open(FileName))
             LocalDatabase.Scalar(c, "INSERT INTO __EFMigrationsHistory VALUES('future','11')");
@@ -270,5 +266,153 @@ public sealed class DatabaseTests(ITestOutputHelper output) : IDisposable
         timer.Restart();
         await Db.RestoreAsync(file, info.Sha256);
         Mark("restore");
+    }
+
+    [Fact]
+    public async Task MigratePoliciesAndRestoreExact()
+    {
+        Guid a = Guid.NewGuid();
+        long[] units = [long.MaxValue, 9007199254740991, 9007199254740992, 9007199254740993, -1, 0, 1, long.MinValue];
+        var items = units.Select(n => new LimitRow(a, Guid.NewGuid(), "USD", 2, n)).ToArray();
+        using (var c = LocalDatabase.Open(FileName, SqliteOpenMode.ReadWriteCreate))
+        using (var db = LocalDatabase.Context(c))
+        {
+            db.GetService<IMigrator>().Migrate(Policies.Id);
+            db.Add(new CompanyRow { Id=a, Profile=Profile, Created=DateTime.UtcNow, Modified=DateTime.UtcNow, Version=2 });
+            db.AddRange(items);
+            db.SaveChanges();
+        }
+        Assert.Equal(Integrity.Id, (await Db.InitializeAsync()).Schema);
+        var legacy = Assert.Single(Directory.GetFiles(Copies, "*BeforeMigration*.db"));
+        foreach (var file in new[]{legacy, await Db.BackupAsync()})
+        {
+            var info = await Db.VerifyAsync(file);
+            var target = new LocalDatabase(file+".target", Copies);
+            await target.RestoreAsync(file, info.Sha256);
+            await target.ExecuteAsync(new(a), s =>
+            {
+                foreach (var item in items)
+                    Assert.Equal(item.Units/100m, s.FindLimit(item.Id)!.Amount);
+                return true;
+            });
+            using var c = LocalDatabase.Open(file+".target");
+            Assert.Equal(8L,LocalDatabase.Scalar(c,"SELECT count(*) FROM Limits"));
+            Assert.Throws<SqliteException>(()=>LocalDatabase.Scalar(c,"UPDATE Limits SET CompanyId='other'"));
+        }
+    }
+
+    [Theory]
+    [InlineData("DROP INDEX LimitAmounts")]
+    [InlineData("DROP TRIGGER FixedOwner")]
+    [InlineData("DROP TRIGGER FixedOwner; CREATE TRIGGER FixedOwner AFTER UPDATE ON Limits BEGIN SELECT 1; END")]
+    [InlineData("INSERT INTO __EFMigrationsHistory VALUES('999999','future')")]
+    [InlineData("REAL")]
+    [InlineData("CASCADE")]
+    public async Task RejectDriftIncludingRehashedBackups(string change)
+    {
+        await Db.InitializeAsync();
+        var file = await Db.BackupAsync();
+        var info = await Db.VerifyAsync(file);
+        void Alter(string name)
+        {
+            using var c = LocalDatabase.Open(name);
+            var sql = change;
+            if (change is "REAL" or "CASCADE")
+            {
+                var ddl = (string)LocalDatabase.Scalar(c,"SELECT sql FROM sqlite_schema WHERE name='Limits'")!;
+                var extras = (string)LocalDatabase.Scalar(c,"SELECT group_concat(sql,';') FROM sqlite_schema WHERE tbl_name='Limits' AND type<>'table'")!;
+                sql = "DROP TABLE Limits;" + (change=="REAL" ? ddl.Replace("Units INTEGER","Units REAL") :
+                    ddl.Replace("DELETE RESTRICT","DELETE CASCADE")) + ";" + extras;
+            }
+            LocalDatabase.Scalar(c,sql);
+        }
+        Alter(file);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file)));
+        File.WriteAllText(file+".json",System.Text.Json.JsonSerializer.Serialize(info with {Sha256=hash}));
+        await Assert.ThrowsAsync<StorageException>(()=>Db.VerifyAsync(file));
+        await Assert.ThrowsAsync<StorageException>(()=>Db.RestoreAsync(file,hash));
+        Assert.Equal(info.Health,await Db.CheckAsync());
+        Alter(FileName);
+        await Assert.ThrowsAsync<StorageException>(()=>Db.CreateAsync(Profile));
+        await Assert.ThrowsAsync<StorageException>(()=>Db.BackupAsync());
+        await Assert.ThrowsAsync<StorageException>(()=>Db.InitializeAsync());
+    }
+
+    [Fact]
+    public async Task RawOwnership()
+    {
+        await Db.InitializeAsync();
+        var a = (await Db.CreateAsync(Profile)).Id.ToString().ToUpperInvariant();
+        var b = (await Db.CreateAsync(Profile)).Id.ToString().ToUpperInvariant();
+        using var c = LocalDatabase.Open(FileName);
+        object? Sql(string sql) => LocalDatabase.Scalar(c,sql);
+        Assert.Equal(1L,Sql("PRAGMA foreign_keys"));
+        Sql($"INSERT INTO Limits VALUES('{a}','id','USD',2,123)");
+        foreach(var fk in new[]{1,0})
+        {
+            Sql($"PRAGMA foreign_keys={fk}");
+            foreach (var sql in new[]{
+                $"UPDATE Companies SET Id='new' WHERE Id='{a}'",
+                "UPDATE Companies SET Profile_Precision=3",
+                "UPDATE OR REPLACE Companies SET rowid=1 WHERE rowid=2",
+                $"INSERT OR REPLACE INTO Limits VALUES('{b}','ID','USD',2,0)",
+                $"UPDATE Limits SET CompanyId='{b}'",
+                $"INSERT OR REPLACE INTO Limits VALUES('{b}','id','USD',2,0)",
+                $"INSERT INTO Limits VALUES('{b}','bad','JPY',0,1)",
+                $"DELETE FROM Companies WHERE Id='{a}'",
+                "DELETE FROM LimitOwners", "UPDATE LimitOwners SET CompanyId='other'"})
+                Assert.Throws<SqliteException>(()=>Sql(sql));
+            Sql("BEGIN; UPDATE Limits SET Units=0; DELETE FROM Limits");
+            Assert.Throws<SqliteException>(()=>Sql($"INSERT INTO Limits VALUES('{b}','id','USD',2,0)"));
+            Sql("ROLLBACK");
+            Assert.Equal(123L,Sql($"SELECT Units FROM Limits WHERE CompanyId='{a}'"));
+        }
+        Sql($"DELETE FROM Limits; DELETE FROM Companies WHERE Id='{a}'");
+        Assert.Equal(1L,Sql("SELECT count(*) FROM Companies"));
+    }
+
+    [Fact]
+    public async Task RollbackMidMigrationOnAmbiguousKeys()
+    {
+        using (var c = LocalDatabase.Open(FileName,SqliteOpenMode.ReadWriteCreate))
+        using (var db = LocalDatabase.Context(c))
+        {
+            db.GetService<IMigrator>().Migrate(Policies.Id);
+            var a = Guid.NewGuid();
+            db.Add(new CompanyRow {Id=a,Profile=Profile,Created=DateTime.UtcNow,Modified=DateTime.UtcNow,Version=1});
+            db.SaveChanges();
+            LocalDatabase.Scalar(c,$"""
+                INSERT INTO Limits VALUES('{a.ToString().ToUpperInvariant()}','ABC','USD',2,9007199254740993);
+                INSERT INTO Limits SELECT CompanyId,'abc',Currency,Precision,1 FROM Limits;
+                """);
+        }
+        var error = await Assert.ThrowsAsync<StorageException>(()=>Db.InitializeAsync());
+        Assert.Equal(19,Assert.IsType<SqliteException>(error.InnerException).SqliteErrorCode);
+        using var check = LocalDatabase.Open(FileName);
+        Assert.Equal(Policies.Id,LocalDatabase.Scalar(check,"SELECT max(MigrationId) FROM __EFMigrationsHistory"));
+        Assert.Equal(0L,LocalDatabase.Scalar(check,"SELECT count(*) FROM sqlite_schema WHERE name='LimitOwners'"));
+        Assert.Equal(9007199254740994L,LocalDatabase.Scalar(check,"SELECT sum(Units) FROM Limits"));
+        var backup = Assert.Single(Directory.GetFiles(Copies,"*BeforeMigration*.db"));
+        Assert.Equal(Policies.Id,(await Db.VerifyAsync(backup)).Health.Schema);
+        await Assert.ThrowsAsync<StorageException>(()=>Db.CheckAsync());
+    }
+
+    [Theory]
+    [InlineData("REAL")]
+    [InlineData("trigger")]
+    public async Task OriginalPoliciesDriftRejectedBeforeUpgrade(string kind)
+    {
+        using (var c = LocalDatabase.Open(FileName,SqliteOpenMode.ReadWriteCreate))
+        using (var db = LocalDatabase.Context(c))
+        {
+            db.GetService<IMigrator>().Migrate(Policies.Id);
+            string Ddl(string name) => (string)LocalDatabase.Scalar(c,$"SELECT sql FROM sqlite_schema WHERE name='{name}'")!;
+            LocalDatabase.Scalar(c,kind=="REAL"
+                ? "DROP TABLE Limits;"+Ddl("Limits").Replace("Units INTEGER","Units REAL")+";"+Ddl("FixedOwner")
+                : "DROP TRIGGER FixedOwner; CREATE TRIGGER FixedOwner AFTER UPDATE ON Limits BEGIN SELECT 1; END");
+        }
+        var original = File.ReadAllBytes(FileName);
+        await Assert.ThrowsAsync<StorageException>(()=>Db.InitializeAsync());
+        Assert.Equal(original,File.ReadAllBytes(FileName));
     }
 }

@@ -1,3 +1,6 @@
+using BookVault.Infrastructure;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using BookVault.Application;
 using BookVault.Desktop;
 using Microsoft.Extensions.DependencyInjection;
@@ -91,7 +94,7 @@ public class ShellTests
                 while (!startup.IsCompleted)
                     window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
                 Assert.Contains("ready", shell.DatabaseStatus);
-                for (int pass = 0; pass < 3; pass++)
+                for (int pass = 0; pass < (Environment.GetEnvironmentVariable("BV_EXTENDED") == "1" ? 60 : 3); pass++)
                 {
                     for (int i = 0; i < 55; i++)
                     {
@@ -102,7 +105,7 @@ public class ShellTests
                     GC.Collect();
                     GC.WaitForPendingFinalizers();
                     using var process = System.Diagnostics.Process.GetCurrentProcess();
-                    Console.WriteLine($"METRIC navigation {pass} {GC.GetTotalMemory(true)} managed {process.PrivateMemorySize64} private");
+                    Console.WriteLine($"METRIC navigation {pass} {GC.GetTotalMemory(true)} managed {process.PrivateMemorySize64} private {process.WorkingSet64} ws {process.HandleCount} handles");
                 }
                 var boxes = Children(window).OfType<CheckBox>().ToList();
                 Assert.Equal(2, boxes.Count);
@@ -120,7 +123,7 @@ public class ShellTests
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(60)));
+        Assert.True(thread.Join(TimeSpan.FromSeconds(180)));
         Assert.Null(failure);
     }
 
@@ -132,5 +135,52 @@ public class ShellTests
             yield return child;
             foreach (var descendant in Children(child)) yield return descendant;
         }
+    }
+
+    [Theory]
+    [InlineData("valid","ready")]
+    [InlineData("legacy","ready")]
+    [InlineData("drift","Incompatible")]
+    [InlineData("corrupt","damaged")]
+    [InlineData("locked","interrupted")]
+    [InlineData("scale","Unsupported")]
+    public async Task StorageStatus(string fixture, string expected)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            using var host = App.CreateHost(folder.FullName);
+            var shell = host.Services.GetRequiredService<ShellViewModel>();
+
+            var path = Path.Combine(folder.FullName,"synthetic");
+            IDatabase database = new LocalDatabase(path,Path.Combine(folder.FullName,"copies"));
+            if (fixture=="corrupt") File.WriteAllText(path,"invalid file");
+            else
+            {
+                using var c = LocalDatabase.Open(path,Microsoft.Data.Sqlite.SqliteOpenMode.ReadWriteCreate);
+                using var context = LocalDatabase.Context(c);
+                context.GetService<IMigrator>().Migrate(Policies.Id);
+                if (fixture=="drift") LocalDatabase.Scalar(c,"DROP TRIGGER FixedOwner");
+                if (fixture=="locked") LocalDatabase.Scalar(c,"INSERT INTO __EFMigrationsLock VALUES(1,'2026')");
+                if (fixture=="scale")
+                {
+                    context.Add(new CompanyRow {Id=Guid.NewGuid(),Version=1,Created=DateTime.UtcNow,
+                        Modified=DateTime.UtcNow,Profile=new("Synthetic",null,"US","USD",8,"UTC",1,1)});
+                    context.SaveChanges();
+                }
+            }
+            if (fixture=="valid") await database.InitializeAsync();
+            await shell.InitializeAsync(database);
+            Assert.Contains(expected,shell.DatabaseStatus);
+            Assert.DoesNotContain(folder.FullName,shell.DatabaseStatus);
+            if (expected!="ready") await Assert.ThrowsAsync<StorageException>(()=>database.CheckAsync());
+            else
+            {
+                Assert.False(await shell.RestoreAsync(database,path+".missing","invalid"));
+                Assert.Contains("Restore failed",shell.DatabaseStatus);
+                await database.CheckAsync();
+            }
+        }
+        finally { folder.Delete(true); }
     }
 }
