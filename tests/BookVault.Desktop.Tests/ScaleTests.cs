@@ -62,4 +62,3 @@ public sealed partial class IdentityTests
         output.WriteLine($"M7 volume replay {replay:F2} reports {report:F2} append {append:F2} backup {backup:F2} verify+restore {restore:F2} ms");
     }
 }
-
