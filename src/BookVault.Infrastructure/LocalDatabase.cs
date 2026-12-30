@@ -18,7 +18,7 @@ public static class Persistence
             .AddSingleton<IAccess>(s => s.GetRequiredService<LocalDatabase>())
             .AddSingleton<IAccounts>(s => s.GetRequiredService<LocalDatabase>())
             .AddSingleton<IDatabase>(s => s.GetRequiredService<LocalDatabase>())
-            .AddSingleton<ICompanies>(s => s.GetRequiredService<LocalDatabase>());
+            .AddSingleton<IImports>(s => s.GetRequiredService<LocalDatabase>()).AddSingleton<ICompanies>(s => s.GetRequiredService<LocalDatabase>());
     }
 }
 

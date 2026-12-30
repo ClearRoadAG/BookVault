@@ -60,7 +60,7 @@ internal static class NormalizeRows
             if(Get("Currency")=="USD") value=Regex.Replace(value,@"^(-?)\$","$1");
             if(m.Separator==",") value=value.Replace(',','.');
             if(m.Separator is not ("." or ",") || m.Separator=="," && Get(key).Contains('.') ||
-                !Regex.IsMatch(value,@"^[+-]?[0-9]{1,18}(\.[0-9]{1,8})?$"))
+                !Regex.IsMatch(value,@"^[+-]?[0-9]{1,14}(\.[0-9]{1,8})?$"))
                 issues.Add("Invalid or excessive precision "+key);
             else f[key]=decimal.Parse(value,Culture).ToString(Culture);
         }
@@ -71,11 +71,11 @@ internal static class NormalizeRows
             else f["Amount"]=(d-c).ToString(Culture);
         }
         string Key(params string[] parts)=>JsonSerializer.Serialize(parts);
-        var key=Key(Get("Type"),kind==Kind.Bank?Get("Institution"):"",kind==Kind.Bank?Get("Account"):"",Get("Id"));
+        var identity=Key(Get("Type"),kind==Kind.Bank?Get("Institution"):"",kind==Kind.Bank?Get("Account"):"",Get("Id"));
         var signature=Key(Get("Type"),Get("Account"),Get("Date"),Get("Currency"),
             decimal.TryParse(Get("Amount"),NumberStyles.Number,Culture,out var a)?a.ToString("G29",Culture):"",
             Get("Reference"),Get("Party"),Get("Name"),Get("Customer"),Get("Vendor"),Get("Parent"));
-        return new(row.Origin,row.Data,f,key,signature,!known?"Unsupported":issues.Count>0?"Invalid":"Ready",
+        return new(row.Origin,row.Data,f,identity,signature,!known?"Unsupported":issues.Count>0?"Invalid":"Ready",
             string.Join("; ",issues.Concat(warnings)));
     }
 }
