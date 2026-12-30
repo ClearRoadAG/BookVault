@@ -1,0 +1,54 @@
+using BookVault.Application;
+using BookVault.Domain;
+using Microsoft.Extensions.Logging;
+using System.ComponentModel;
+using System.IO;
+using System.Windows.Input;
+
+namespace BookVault.Desktop;
+
+public sealed class ShellViewModel(NavigationService navigation, PreferenceService preferences,
+    Workspace workspace, ILogger<ShellViewModel> logger) : INotifyPropertyChanged
+{
+    public NavigationService Navigation => navigation;
+    public string Company => workspace.CompanyName ?? "No company open";
+    public string Version => $"BookVault   •   Version {typeof(App).Assembly.GetName().Version?.ToString(3)}";
+    public ICommand Settings { get; } = new SettingsCommand(navigation);
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public string Status { get; private set; } = "Changes are saved automatically.";
+
+    public bool Dark
+    {
+        get => preferences.Current.Theme == Theme.Dark;
+        set => Save(preferences.Current with { Theme = value ? Theme.Dark : Theme.Light });
+    }
+
+    public bool StartInSettings
+    {
+        get => preferences.Current.StartPage == StartPage.Settings;
+        set => Save(preferences.Current with { StartPage = value ? StartPage.Settings : StartPage.Dashboard });
+    }
+
+    private void Save(Preferences next)
+    {
+        try
+        {
+            preferences.Update(next);
+            Status = "Preferences saved.";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(new EventId(2), "Preferences unavailable");
+            Status = "Could not save changes. Check profile access.";
+        }
+        foreach (var name in new[] { nameof(Dark), nameof(StartInSettings), nameof(Status) })
+            PropertyChanged?.Invoke(this, new(name));
+    }
+
+    private sealed class SettingsCommand(NavigationService service) : ICommand
+    {
+        public bool CanExecute(object? parameter) => true;
+        public void Execute(object? parameter) => service.OpenSettings();
+        public event EventHandler? CanExecuteChanged { add { } remove { } }
+    }
+}
