@@ -82,7 +82,16 @@ public class ShellTests
                     }
                     window.UpdateLayout();
                 }
-                var start = window.StartAsync(host.Services.GetRequiredService<IDatabase>());
+                var database = host.Services.GetRequiredService<IDatabase>();
+                var recovery = window.StartAsync(database, recover: true);
+                Until(() => recovery.IsCompletedSuccessfully);
+                var view = Assert.IsType<RecoveryPanel>(((ContentControl)window.FindName("Gate")).Content);
+                Assert.False(File.Exists(Path.Combine(folder.FullName, "Data", "Vault.db")));
+                var inputs = (StackPanel)view.FindName("Inputs");
+                ((Button)inputs.Children[^1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Contains("64", ((TextBlock)view.FindName("Result")).Text);
+                Assert.False(File.Exists(Path.Combine(folder.FullName, "Data", "Vault.db")));
+                var start = window.StartAsync(database);
                 Until(() => start.IsCompleted);
                 var gate = (ContentControl)window.FindName("Gate");
                 Assert.True(gate.Content is IdentityPanel, gate.Content?.ToString());
@@ -108,6 +117,12 @@ public class ShellTests
                 Click("Enter");
                 Assert.Null(gate.Content);
                 Account();
+                Assert.True(Field<Button>("Backup").IsVisible);
+                if (Environment.GetEnvironmentVariable("BOOKVAULT_BACKUPS") == null)
+                {
+                    Click("Backup");
+                    Assert.Contains("SHA-256", Field<TextBox>("Receipt").Text);
+                }
                 Field<TextBox>("CompanyName").Text = "Beta";
                 Click("AddCompany");
                 Assert.Equal("Beta", ((TextBlock)window.FindName("ContextLabel")).Text);
