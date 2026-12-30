@@ -10,6 +10,27 @@ using System.Windows.Threading;
 public class ShellTests
 {
     [Fact]
+    public async Task ShellDatabaseFailureAndLogging()
+    {
+        Assert.Throws<ArgumentException>(() => App.CreateHost(""));
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            using var host = App.CreateHost(folder.FullName);
+            await host.StartAsync();
+            var shell = host.Services.GetRequiredService<ShellViewModel>();
+            File.WriteAllText(Path.Combine(folder.FullName, "Data"), "blocked");
+            await shell.InitializeAsync(host.Services.GetRequiredService<IDatabase>());
+            Assert.Contains("unavailable", shell.DatabaseStatus);
+            shell.Settings.Execute(null);
+            await host.StopAsync();
+            var lines = File.ReadAllLines(Path.Combine(folder.FullName, "events.log"));
+            Assert.Contains("level=Error event=8", Assert.Single(lines));
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
     public void HostResolvesServicesAndRestoresStartup()
     {
         var folder = Directory.CreateTempSubdirectory();
@@ -65,6 +86,24 @@ public class ShellTests
                     Assert.Contains(labels, t => t.FontSize == 32 && t.Text == page.Title);
                     Assert.Contains(labels, t => t.Text == page.Description);
                 }
+                var shell = host.Services.GetRequiredService<ShellViewModel>();
+                var startup = shell.InitializeAsync(host.Services.GetRequiredService<IDatabase>());
+                while (!startup.IsCompleted)
+                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.Contains("ready", shell.DatabaseStatus);
+                for (int pass = 0; pass < 3; pass++)
+                {
+                    for (int i = 0; i < 55; i++)
+                    {
+                        nav.Current = nav.Pages[i % nav.Pages.Count];
+                        window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                        window.UpdateLayout();
+                    }
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    using var process = System.Diagnostics.Process.GetCurrentProcess();
+                    Console.WriteLine($"METRIC navigation {pass} {GC.GetTotalMemory(true)} managed {process.PrivateMemorySize64} private");
+                }
                 var boxes = Children(window).OfType<CheckBox>().ToList();
                 Assert.Equal(2, boxes.Count);
                 boxes[0].SetCurrentValue(CheckBox.IsCheckedProperty, true);
@@ -81,7 +120,7 @@ public class ShellTests
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(25)));
+        Assert.True(thread.Join(TimeSpan.FromSeconds(60)));
         Assert.Null(failure);
     }
 

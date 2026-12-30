@@ -17,6 +17,24 @@ public sealed class ShellViewModel(NavigationService navigation, PreferenceServi
     public event PropertyChangedEventHandler? PropertyChanged;
     public string Status { get; private set; } = "Changes are saved automatically.";
 
+    public string DatabaseStatus { get; private set; } = "Checking database…";
+
+    public async Task InitializeAsync(IDatabase database)
+    {
+        try
+        {
+            var health = await database.InitializeAsync();
+            DatabaseStatus = $"Database ready · {health.Companies} companies";
+            logger.LogInformation(new EventId(7), "Database ready");
+        }
+        catch (Exception)
+        {
+            DatabaseStatus = "Database unavailable. Check file access and version, then restart.";
+            logger.LogError(new EventId(8), "Database unavailable");
+        }
+        PropertyChanged?.Invoke(this, new(nameof(DatabaseStatus)));
+    }
+
     public bool Dark
     {
         get => preferences.Current.Theme == Theme.Dark;

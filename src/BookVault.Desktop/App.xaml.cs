@@ -13,15 +13,23 @@ public partial class App : System.Windows.Application
 {
     private IHost? host;
     private ILogger<App>? log;
-    private static readonly string Folder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BookVault");
+    private static readonly string Folder = ProfileFolder();
+
+    private static string ProfileFolder()
+    {
+        var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return Path.IsPathFullyQualified(root) ? Path.Combine(root, "BookVault") : "";
+    }
 
     public static IHost CreateHost(string folder)
     {
+        if (!Path.IsPathFullyQualified(folder) || folder.StartsWith(@"\\"))
+            throw new ArgumentException("A local profile folder is required.");
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings
         {
             ContentRootPath = AppContext.BaseDirectory
         });
+        builder.Services.AddVault(folder, Environment.GetEnvironmentVariable("BOOKVAULT_BACKUPS"));
         builder.Logging.AddProvider(new EventLogProvider(folder));
         builder.Services.AddSingleton<IPreferenceStore>(new JsonPreferenceStore(folder));
         builder.Services.AddSingleton<PreferenceService>();
@@ -53,6 +61,19 @@ public partial class App : System.Windows.Application
             host.Start();
             MainWindow = host.Services.GetRequiredService<MainWindow>();
             MainWindow.Show();
+            var startup = host.Services.GetRequiredService<ShellViewModel>()
+                .InitializeAsync(host.Services.GetRequiredService<IDatabase>());
+            bool closing = false;
+            MainWindow.Closing += async (_, args) =>
+            {
+                if (startup.IsCompleted) return;
+                args.Cancel = true;
+                if (closing) return;
+                closing = true;
+                await startup;
+                await System.Windows.Threading.Dispatcher.Yield();
+                MainWindow.Close();
+            };
             log.LogInformation(new EventId(1), "Started");
         }
         catch { Fail(); }
