@@ -1,0 +1,3 @@
+# M4 implementation plan
+Start at 4045e95 on phase-6-m3. Preserve M2 integer limits and M3 ticket checks. Use the existing verified pre-upgrade snapshot and staged restore. Add a forward EF migration for company-bound historical records, profiles and receipts. Never post to live ledgers. Stage only in memory, revalidate under the write transaction and compare committed representations before release.
+Implement bounded offline adapters, explicit mappings, exact decimal checks, stable keys, control totals, and a Data Import workspace. Exercise synthetic files and temporary SQLite databases in Release. Gate acceptance on evidence and publish a separate sample plan. Keep Source/docs mirrored in Development.
