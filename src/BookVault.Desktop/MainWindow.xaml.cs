@@ -31,7 +31,8 @@ public partial class MainWindow : Window
     private void RefreshImports()
     {
         var page=Shell.Navigation.Current;
-        if(Workspace.Visibility==Visibility.Visible && books!=null && identity.Can("transactions.view") &&
+        if(Workspace.Visibility==Visibility.Visible && books!=null && identity.Can("transactions.view") && identity.Can("reports.view") &&
+            identity.Can("customers.view") && identity.Can("vendors.view") &&
             page.Title is "Customers" or "Vendors" or "Sales" or "Purchases" or "Accounting" or "Reports")
         {
             StandardPage.Visibility=Visibility.Collapsed;
@@ -125,5 +126,3 @@ public partial class MainWindow : Window
         };
     }
 }
-
-

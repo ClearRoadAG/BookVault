@@ -11,13 +11,20 @@ internal sealed partial class LocalDatabase : IBooks
         return Atomic(q =>
         {
             var actor=Guard(q,company,"transactions.view");
+            // The unified projection includes both party directories and complete financial reports.
+            Guard(q,company,"customers.view");
+            Guard(q,company,"vendors.view");
+            Guard(q,company,"reports.view");
             var profile=q.Read("SELECT Profile_Currency,Profile_Precision FROM Companies WHERE Id=$0",
                 r=>(Currency:r.GetString(0),Scale:r.GetInt32(1)),company).Single();
             var history=q.Read("SELECT Payload FROM Books WHERE Company=$0 ORDER BY Revision",
                 r=>Parse<Entry>(r.GetString(0)),company).ToArray();
             var books=new Books(profile.Currency,history);
             if(input is null) return books;
-            Guard(q,company,input.Action is Invoice or Bill or Payment ? "transactions.create" : "company.manage");
+            Guard(q,company,input.Action switch {
+                Invoice or Bill or Payment => "transactions.create",
+                Approve or Post or Credit or Journal => "transactions.edit",
+                _ => "company.manage" });
             if(revision!=history.Length) throw new ArgumentException("Books changed. Refresh before saving.");
             var entry=BuildEntry(books,input,profile.Scale,actor.User,Now);
             q.Write("INSERT INTO Books VALUES($0,$1,$2,$3,$4)",company,revision+1,actor.User,entry.At,Json(entry));
@@ -57,6 +64,9 @@ internal sealed partial class LocalDatabase : IBooks
         if(!master && c.Action is not (Approve or Post))
             Require(!h.Any(e=>e.Input.Number==n && e.Input.Action is not (Account or Customer or Vendor or Tax)),"Transaction number already used.");
         if(c.Action is Account or Customer or Vendor) ValidateName(c.Name);
+        // A document control account may never double as cash, input tax or a manual journal account.
+        var controls=h.Where(x=>x.Input.Action is Invoice or Bill).Select(x=>x.Input.Account).ToHashSet();
+        void Ordinary(string id)=>Require(!controls.Contains(id),"Reserved document control account.");
         void CheckPosting(IEnumerable<Leg> rows)
         {
             foreach(var row in rows) { Active(row.Account); Exact(row.Signed); }
@@ -90,6 +100,9 @@ internal sealed partial class LocalDatabase : IBooks
                 snapshot=books.Masters(sale?Customer:Vendor).SingleOrDefault(x=>x.Number==party && !x.Inactive)
                     ?? throw new ArgumentException("Select an active party.");
                 Active(c.Account,sale?"Asset":"Liability");
+                Require(controls.Contains(c.Account) || !h.Any(e=>e.Legs.Any(l=>l.Account==c.Account)),
+                    "Use a dedicated, unused receivable or payable account.");
+                controls.Add(c.Account);
                 Require(c.Due>=c.Date && c.Lines is {Length:>0},"Enter lines and a valid due date.");
                 if(!sale) Require(!string.IsNullOrWhiteSpace(c.Reference) && !h.Any(e=>e.Input.Action==Bill && e.Party==party &&
                     string.Equals(e.Input.Reference.Trim(),c.Reference.Trim(),StringComparison.OrdinalIgnoreCase)),"Enter a unique vendor reference.");
@@ -114,6 +127,7 @@ internal sealed partial class LocalDatabase : IBooks
                         var amount=Round(basis*rate.Amount/100);
                         tax+=amount;
                         taxes.Add(new(i,rate.Number,rate.Class,rate.Amount,amount));
+                        Ordinary(sale?rate.Account:rate.Offset);
                         legs.Add(new(sale?rate.Account:rate.Offset,sale?-amount:amount,rate.Number));
                     }
                     decimal net=l.Inclusive?gross-tax:gross;
@@ -151,11 +165,11 @@ internal sealed partial class LocalDatabase : IBooks
                     total=change=draft.Total;
                     break;
                 }
-                Require(posted && c.Date>=related.Max(e=>e.Input.Date) && Exact(c.Amount)>0 && c.Amount<=related.Sum(e=>e.DueChange),"Check posting, settlement date and remaining balance.");
+                Require(posted && c.Date>=related.Where(e=>e.Legs.Length>0).Max(e=>e.Input.Date) && Exact(c.Amount)>0 && c.Amount<=related.Sum(e=>e.DueChange),"Check posting, settlement date and remaining balance.");
                 total=c.Amount; change=-total;
                 if(c.Action==Payment)
                 {
-                    Active(c.Account,"Asset");
+                    Active(c.Account,"Asset"); Ordinary(c.Account);
                     Require(c.Account!=d.Account,"Choose a separate bank account.");
                     legs.Add(new(c.Account,sale?total:-total,n));
                     legs.Add(new(d.Account,sale?-total:total,doc));
@@ -163,17 +177,32 @@ internal sealed partial class LocalDatabase : IBooks
                 else
                 {
                     // Allocate the cumulative credit across the original frozen lines.
-                    var prior=related.Where(e=>e.Input.Action==Credit).Sum(e=>e.Total);
-                    decimal Portion(decimal x)=>Round(x/draft.Total*(prior+total))-Round(x/draft.Total*prior);
-                    foreach(var l in draft.Legs[..^1]) legs.Add(l with {Signed=-Portion(l.Signed)});
+                    var undone=related.Where(e=>e.Input.Action==Reverse).Select(e=>e.Input.Reference).ToHashSet();
+                    var credits=related.Where(e=>e.Input.Action==Credit && !undone.Contains(e.Input.Number)).ToArray();
+                    var remaining=draft.Total-credits.Sum(e=>e.Total);
+                    var left=total;
+                    int index=0, taxIndex=0;
+                    foreach(var item in d.Lines!)
+                    {
+                        void Allocate(bool tax)
+                        {
+                            var l=draft.Legs[index];
+                            var available=Math.Abs(l.Signed+credits.Sum(e=>e.Legs[index].Signed));
+                            var part=remaining==0?0:Math.Clamp(Round(available/remaining*left),
+                                Math.Max(0,left-(remaining-available)),Math.Min(left,available));
+                            legs.Add(l with {Signed=sale?part:-part});
+                            if(tax) taxes.Add(draft.Taxes[taxIndex++] with {Value=-part});
+                            remaining-=available; left-=part; index++;
+                        }
+                        if(item.Taxes!="") foreach(var code in item.Taxes.Split(',')) Allocate(true);
+                        Allocate(false);
+                    }
                     legs.Add(new(d.Account,sale?-total:total,doc));
-                    var residual=legs.Sum(l=>l.Signed);
-                    legs[^2]=legs[^2] with {Signed=legs[^2].Signed-residual};
-                    taxes.AddRange(draft.Taxes.Select(t=>t with {Value=-Portion(t.Value)}));
                 }
                 break;
             }
             case Opening: case Journal:
+                Ordinary(c.Account); Ordinary(c.Offset);
                 Active(c.Account); Active(c.Offset,c.Action==Opening?["Equity"]:[]);
                 Require(c.Account!=c.Offset && Exact(c.Amount)!=0,"Use distinct accounts and a nonzero amount.");
                 ValidateName(c.Name);
@@ -183,11 +212,11 @@ internal sealed partial class LocalDatabase : IBooks
                 break;
             case Reverse:
                 ValidateName(c.Name);
-                var original=h.SingleOrDefault(e=>e.Input.Number==c.Reference && e.Input.Action is Payment or Journal or Opening or Post)
-                    ?? throw new ArgumentException("Select a payment, journal, opening or posting.");
+                var original=h.SingleOrDefault(e=>e.Input.Number==c.Reference && e.Input.Action is Payment or Credit or Journal or Opening or Post)
+                    ?? throw new ArgumentException("Select a payment, credit, journal, opening or posting.");
                 doc=original.Document; party=original.Party;
                 Require(c.Date>=original.Input.Date && !h.Any(e=>e.Input.Action==Reverse && e.Input.Reference==c.Reference)
-                    && (doc=="" || c.Date>=h.Where(e=>e.Document==doc).Max(e=>e.Input.Date))
+                    && (doc=="" || c.Date>=h.Where(e=>e.Document==doc && e.Legs.Length>0).Max(e=>e.Input.Date))
                     && (original.Input.Action!=Post || h.Where(e=>e.Document==doc).Sum(e=>e.DueChange)==original.Total),
                     "Already reversed, later activity or settled document.");
                 legs.AddRange(original.Legs.Select(l=>l with {Signed=-l.Signed}));

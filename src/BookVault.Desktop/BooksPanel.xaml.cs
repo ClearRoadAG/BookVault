@@ -18,6 +18,7 @@ public partial class BooksPanel : UserControl
     Books data=new("",[]);
     readonly Dictionary<string,Control> inputs=new();
     DataGrid? lines;
+    bool initialised;
     Statement shown;
     public sealed class Line
     {
@@ -64,7 +65,8 @@ public partial class BooksPanel : UserControl
             Search.Clear();
             Status.Text=$"Synthetic books · Revision {data.Revision} · {rows.Length} rows";
             Notice.Text=command==null?"":$"Saved {command.Action} {command.Number}";
-            if(command!=null || inputs.Count==0 || Kind.SelectedItem is Invoice or Bill) Render(null);
+            if(command!=null || inputs.Count==0 || !initialised) Render(null);
+            initialised=true;
         }
         catch(Exception ex) { Error(ex); }
         finally { IsEnabled=true; }
@@ -162,7 +164,13 @@ public partial class BooksPanel : UserControl
                 TextOf("Registration"),inputs.ContainsKey("Terms")?int.Parse(TextOf("Terms")):0,Amount("Limit"),TextOf("Party"),Date("Due"),
                 TextOf("Reference"),TextOf("Account"),TextOf("Offset"),Amount("Amount"),
                 lines?.ItemsSource.Cast<Line>().Select(l=>new Item(l.Description,l.Account,Number(l.Quantity),Number(l.Price),Number(l.Discount),l.Taxes,l.Inclusive)).ToArray());
-            if(MessageBox.Show($"Confirm {c.Action} {c.Number} for {name}?\n{c.Date:d} · {c.Amount} {data.Currency}\nPosted records cannot be edited.",
+            var source=data.Events.FirstOrDefault(e=>e.Input.Number==(opNumber(c)) && e.Legs.Length>0);
+            static string opNumber(Command command)=>command.Action==Reverse?command.Reference:command.Number;
+            var amount=c.Action is Approve or Post or Reverse?source?.Total:c.Amount;
+            var summary=c.Action is Approve or Post or Reverse?$"{source?.Party} · {source?.Input.Date:d} · {amount}":
+                c.Action is Account or Customer or Vendor?$"{c.Name} · {(c.Inactive?"Deactivate":"Active")}":
+                c.Action is Invoice or Bill?$"{c.Party} · {c.Lines?.Length} lines (draft)":$"{c.Reference} {amount}";
+            if(MessageBox.Show($"Confirm {c.Action} {c.Number} for {name}?\n{c.Date:d} · {summary} {data.Currency}\nPosted records cannot be edited.",
                 "BookVault",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes) await Refresh(c);
         }
         catch(Exception ex){Error(ex);}
@@ -172,6 +180,8 @@ public partial class BooksPanel : UserControl
         try
         {
             var action=(string)((Button)sender).Content;
+            var current=await service.Book(company);
+            if(!IsLoaded || current.Revision!=data.Revision) throw new ArgumentException("Refresh before export.");
             var selected=Grid.SelectedItem as Figure;
             var snapshot=data;
             var caption=Caption.Text;

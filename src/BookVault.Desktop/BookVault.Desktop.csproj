@@ -5,6 +5,7 @@
     <OutputType>WinExe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="BookVault.Desktop.Tests" />
     <ProjectReference Include="../BookVault.Application/BookVault.Application.csproj" />
     <ProjectReference Include="../BookVault.Infrastructure/BookVault.Infrastructure.csproj" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
