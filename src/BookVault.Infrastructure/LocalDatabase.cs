@@ -19,7 +19,7 @@ public static class Persistence
     }
 }
 
-internal sealed partial class LocalDatabase(string path, string backups) : IDatabase, ICompanies
+internal sealed partial class LocalDatabase(string path, string backups, IPasswords? hasher=null, TimeProvider? clock=null) : IDatabase, ICompanies
 {
     private readonly SemaphoreSlim gate = new(1);
     private bool ready;
@@ -118,7 +118,7 @@ internal sealed partial class LocalDatabase(string path, string backups) : IData
 
     public Task<DatabaseHealth> InitializeAsync() => Run(() =>
     {
-        ready = false;
+        ticket=null; ready = false;
         bool exists = File.Exists(path);
         string target = exists ? path : path + "." + Guid.NewGuid() + ".tmp";
         using (var connection = Open(target, exists ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadWriteCreate))
@@ -184,3 +184,4 @@ internal sealed partial class LocalDatabase(string path, string backups) : IData
         return result;
     }, token: cancellation);
 }
+

@@ -87,7 +87,7 @@ internal sealed partial class LocalDatabase
                 throw new StorageException("Restore would replace unrelated data.");
             Snapshot(current, BackupReason.BeforeRestore);
         }
-        ready = false;
+        ticket=null; ready = false;
         using (var destination = Open(path, exists ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadWriteCreate))
             source.BackupDatabase(destination);
         using var reopened = Open(path);
@@ -100,3 +100,4 @@ internal sealed partial class LocalDatabase
         return health;
     }
 }
+
