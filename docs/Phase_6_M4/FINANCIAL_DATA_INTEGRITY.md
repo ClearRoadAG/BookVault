@@ -1,0 +1,5 @@
+# Monetary representation
+
+Historical amounts, taxes, controls and rates retain source strings. Admitted normalized amounts use invariant decimal text in SQLite STRICT TEXT JSON. No SQLite REAL arithmetic, double-based money, or conversion through the M2 company scale. The grammar admits an optional sign, 1–14 integer digits and up to 8 fractional places. Decimal comma must be selected explicitly. Parentheses represent negatives and USD can use a leading dollar sign. Excess precision, scientific notation and grouping require explicit resolution. The bound leaves aggregate headroom for 50,000 rows.
+
+Debit and credit are nonnegative and cannot both be positive. When both signed and side values are supplied they must agree. A selected currency must have three ASCII letters. ISO validity, exchange rate semantics and currency conversion remain external controls. Exact row JSON and recomputed reports must agree before commit. Snapshot and staged recovery fingerprint the historical tables. HistoricalRoundTrip checks the restored 1,234500 EUR source against 1.234500 normalized text. Bank tests include -1.005 and metrics use 0.0123 CAD.

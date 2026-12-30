@@ -1,0 +1,5 @@
+# Company boundary
+
+Every IImports call enters LocalDatabase.Atomic. Guard requires a valid M3 stamp and time window, enabled user, selected company, active company, unexpired enabled membership, enabled role, company.view and imports.manage. The actor comes from the ticket. Authorization is repeated after staging and before completion. History and record queries predicate on company. Profile keys and identity keys include company. The new migration grants imports.manage to existing built-in Company Administrators. New companies use the same administrator permission set. Review any custom grants separately.
+
+ImportGuards covers an empty company, another selected company, switch between preview and confirmation, read-only membership, account disablement and logout. HistoricalRoundTrip supplies an unmapped Role field and checks member and role counts. Historical Company, Employee and Account types have no path to identity administration. The M3 trusted profile and local file administrator assumptions remain in force.
